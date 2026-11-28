@@ -150,7 +150,15 @@ would do), a short video showing the sign-in and what MemDesk does with
 Gmail and with the calendar, and a reason for each permission: `gmail.modify`
 (restricted) for the board and the notes, `calendar.readonly`,
 `calendar.events` and `tasks` (sensitive, which need the review but no
-security assessment) for the Calendar tab. It is free but takes weeks. Apps whose Gmail data never leaves the user's device - the Chrome
-extension - can usually skip the paid security assessment that comes with
-Gmail access; the phone app, which runs on Apps Script, may not, which is a
-reason to move it to a plain web page first.
+security assessment) for the Calendar tab. The review itself is free but
+takes weeks.
+
+Because `gmail.modify` is restricted, a verified app must also pass a
+**security assessment every year** (CASA, by a firm Google approves, paid
+for by the publisher; [Google's page](https://support.google.com/cloud/answer/13465431)).
+Google's pages give no exemption for apps whose data never leaves the
+user's device, so plan for it for the extension and the phone app alike.
+Google's Trust and Safety team says when to start. Only these escape both
+verification and the assessment: fewer than 100 people, use by its maker
+alone, or use only inside the maker's own Workspace domain
+([Google's page](https://support.google.com/cloud/answer/13464323)).

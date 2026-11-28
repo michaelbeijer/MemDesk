@@ -1,6 +1,6 @@
 # MemDesk privacy policy
 
-*Last updated: 30 October 2026*
+*Last updated: 28 November 2026*
 
 MemDesk is a Chrome extension, a phone panel in the Gmail app and a
 phone app, made by Michael Beijer. This policy says what they do with your
@@ -130,7 +130,11 @@ anyone else. Nothing is sold.
 
 MemDesk's use and transfer of information received from Google APIs
 adheres to the [Google API Services User Data Policy](https://developers.google.com/terms/api-services-user-data-policy),
-including the Limited Use requirements.
+including the Limited Use requirements. The Chrome extension's use of
+that information adheres to the [Chrome Web Store User Data Policy](https://developer.chrome.com/docs/webstore/program-policies/limited-use),
+including the Limited Use requirements. No person reads your mail, notes
+or calendar - not the publisher, not anyone else - unless you ask for that
+yourself, for a particular message, to look into a problem you report.
 
 ## The demo on memdesk.app
 
