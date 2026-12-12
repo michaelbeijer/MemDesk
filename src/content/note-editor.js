@@ -18,7 +18,8 @@
 // Pasted text keeps the formatting the model can hold - from Word, Google
 // Docs, a web page, an email, Excel, or Markdown from a chat assistant -
 // read by note-format's own reader, so a page copied from the web brings
-// its bold and lists but never its styles, images or scripts. Ctrl+Shift+V
+// its bold and lists but never its styles, images or scripts. A web
+// address in pasted text becomes a link (note-format's linkRuns). Ctrl+Shift+V
 // pastes the text alone. Dropped text is not taken at all.
 //
 // A table is an island the text cannot run into: its block is not
@@ -1090,7 +1091,7 @@
       const t = doc && fmt.onlyTable(doc);
       let grid = t ? t.rows.map(row => row.map(c => c.runs)) : null;
       if (!grid && /\t/.test(text || '')) {
-        grid = String(text).replace(/\r\n?/g, '\n').replace(/\n$/, '').split('\n').map(line => line.split('\t').map(c => [{ text: c }]));
+        grid = String(text).replace(/\r\n?/g, '\n').replace(/\n$/, '').split('\n').map(line => line.split('\t').map(c => (doc ? fmt.linkRuns([{ text: c }]) : [{ text: c }])));
       }
       if (grid && (grid.length > 1 || grid[0].length > 1)) {
         tableEdit((td, el) => {
@@ -1114,9 +1115,31 @@
         return;
       }
       const one = grid ? grid[0][0].map(x => x.text).join('') : doc ? fmt.docText(doc) : String(text || '');
-      String(one).replace(/\r\n?/g, '\n').replace(/\n+$/, '').split('\n').forEach((line, i) => {
+      typeLines(String(one).replace(/\r\n?/g, '\n').replace(/\n+$/, '').split('\n'), !!doc);
+    }
+
+    // Lines typed in at the cursor of a cell or a card, a line break
+    // between them, the way typing does - so the browser's own undo takes
+    // them back. `links`: the web addresses in them become links (not for
+    // Ctrl+Shift+V, which pastes the text alone). An address that did not
+    // land as typed, or landed inside a link, stays text.
+    function typeLines(lines, links) {
+      lines.forEach((line, i) => {
         if (i) document.execCommand('insertLineBreak');
-        if (line) document.execCommand('insertText', false, line);
+        for (const run of links ? fmt.linkRuns([{ text: line }]) : [{ text: line }]) {
+          if (!run.text) continue;
+          document.execCommand('insertText', false, run.text);
+          const typed = run.href && range();
+          if (!typed || typed.startContainer.nodeType !== 3 || typed.startOffset < run.text.length) continue;
+          if (typed.startContainer.parentNode.closest('a')) continue;
+          const sel = document.createRange();
+          sel.setStart(typed.startContainer, typed.startOffset - run.text.length);
+          sel.setEnd(typed.startContainer, typed.startOffset);
+          select(sel);
+          document.execCommand('createLink', false, run.href);
+          const end = range();
+          if (end) { end.collapse(false); select(end); }
+        }
       });
     }
 
@@ -1776,10 +1799,7 @@
         document.execCommand('insertText', false, lines.join(' '));
         return;
       }
-      lines.forEach((line, i) => {
-        if (i) document.execCommand('insertLineBreak');
-        if (line) document.execCommand('insertText', false, line);
-      });
+      typeLines(lines, !!doc);
     }
 
     // ── Dragging a card by its handle ──

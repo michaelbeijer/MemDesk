@@ -11,7 +11,7 @@
 </p>
 
 <p align="center">
-  <img alt="Version 0.40.1" src="https://img.shields.io/badge/version-0.40.1-6D28D9">
+  <img alt="Version 0.41.0" src="https://img.shields.io/badge/version-0.41.0-6D28D9">
   <img alt="Chrome, Manifest V3" src="https://img.shields.io/badge/Chrome-Manifest%20V3-7C3AED">
   <img alt="Android: Gmail panel and home-screen app" src="https://img.shields.io/badge/Android-panel%20%2B%20app-8B5CF6">
   <img alt="No server" src="https://img.shields.io/badge/server-none-9F67FA">
@@ -144,7 +144,7 @@ The **Calendar** tab reads and changes Google Calendar and Google Tasks with
 a sign-in of its own, asked for the first time you open it, so the board and
 the notes never depend on it.
 
-Version 0.40.1 (called Supermail until 0.17.1). Plain JavaScript, Manifest V3, no build step and no runtime
+Version 0.41.0 (called Supermail until 0.17.1). Plain JavaScript, Manifest V3, no build step and no runtime
 dependencies for the extension; the phone panel is one generated Apps Script
 file.
 
@@ -442,7 +442,10 @@ computers. All of it is kept per Gmail account.
   had space between them keep an empty line between them. Text written in
   Markdown - an answer copied from a chat assistant, say - becomes formatting:
   `**bold**`, `*italic*`, `~~struck~~`, `[links](…)`, `#` headings, `- `,
-  `1. ` and `- [ ]` lists, and `| tables |`. A list pasted into a list item
+  `1. ` and `- [ ]` lists, and `| tables |`. A web address in pasted text
+  (`https://…` or `www.…`) becomes a link you can click, in a table's cell or
+  a board's card as well; the full stop or bracket after it stays outside
+  the link. A list pasted into a list item
   goes in at that item's level, and pasting in the middle of a line carries
   the rest of the line along after it. **Ctrl+Shift+V** pastes the text alone,
   exactly as copied. **Ctrl+Z** straight after a paste takes it back (one paste
