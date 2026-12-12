@@ -472,6 +472,15 @@ test('web addresses in a paste become links', () => {
   // In a table's cells and a board's cards too.
   const t = fmt.pasteDoc({ html: '<table><tr><td>a</td><td>https://example.com/t</td></tr><tr><td>b</td><td>c</td></tr></table>' });
   assert.equal(t[0].rows[0][1].runs[0].href, 'https://example.com/t');
+  // A note read from Gmail: the addresses already in it are links too, its
+  // text is as it was, and reading what that saves changes nothing more.
+  const old = fmt.docFromParts({ html: '<p>typed https://example.com/old, and <a href="https://real.example/">www.shown.example</a></p><table><tr><td>www.example.org</td></tr></table>' });
+  assert.deepEqual(hrefs(old), [['https://example.com/old', 'https://example.com/old'], ['www.shown.example', 'https://real.example/']]);
+  assert.equal(old[1].rows[0][0].runs[0].href, 'https://www.example.org/');
+  assert.equal(fmt.docText(old), 'typed https://example.com/old, and www.shown.example\nwww.example.org\n');
+  assert.equal(fmt.sameDoc(fmt.docFromParts({ html: fmt.toHtml(old) }), old), true);
+  assert.deepEqual(hrefs(fmt.docFromParts({ plain: 'a plain note\nsee www.example.com/x.' })), [['www.example.com/x', 'https://www.example.com/x']]);
+  assert.deepEqual(hrefs(fmt.docFromParts({ plain: 'no address: 3.5 www. http:// a.b' })), []);
   // A long paste stays quick: 20,000 lines, each with an address.
   const big = Array.from({ length: 20000 }, (_, k) => `line ${k} https://example.com/${k})))…`).join('\n');
   const t0 = Date.now();
