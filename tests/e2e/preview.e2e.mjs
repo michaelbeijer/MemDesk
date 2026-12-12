@@ -1118,6 +1118,32 @@ try {
     assert.equal(await np.locator('.ne-body b').count(), 0);
   });
 
+  await r.step('a web address in pasted text is a link; Ctrl+Z takes it back, Ctrl+Shift+V leaves it text', async () => {
+    const links = () => np.locator('.ne-body a').evaluateAll(els => els.map(a => [a.textContent, a.getAttribute('href')]));
+    await typeLines(np, ['See ']);
+    await clipboardText(np, 'https://example.com/docs (the manual).\nAlso www.example.org/faq');
+    await np.keyboard.press('Control+v');
+    assert.deepEqual(await blocks(np), [['p', 0, '', 'See https://example.com/docs (the manual).'], ['p', 0, '', 'Also www.example.org/faq']]);
+    assert.deepEqual(await links(), [['https://example.com/docs', 'https://example.com/docs'], ['www.example.org/faq', 'https://www.example.org/faq']]);
+    await np.keyboard.type(' too');
+    assert.deepEqual((await links())[1], ['www.example.org/faq', 'https://www.example.org/faq'], 'what is typed next is not part of the link');
+    assert.equal((await blocks(np)).at(-1)[3], 'Also www.example.org/faq too');
+    await np.keyboard.press('Control+s');
+    await savedSoon();
+    assert.match(await gm('messageHtml', await gm('findMessageBySubject', 'Paste test')), /See <a href="https:\/\/example\.com\/docs">https:\/\/example\.com\/docs<\/a> \(the manual\)\./);
+    // Ctrl+Z straight after a paste takes it back, links and all.
+    await typeLines(np, ['']);
+    await clipboardText(np, 'https://example.com/once');
+    await np.keyboard.press('Control+v');
+    assert.equal((await links()).length, 1);
+    await np.keyboard.press('Control+z');
+    assert.deepEqual(await blocks(np), [['p', 0, '', '']]);
+    // The text alone.
+    await np.keyboard.press('Control+Shift+v');
+    assert.deepEqual(await blocks(np), [['p', 0, '', 'https://example.com/once']]);
+    assert.equal((await links()).length, 0);
+  });
+
   await r.step('a spreadsheet pastes as a table, the cursor after it; one cell and a plain line go in as typed', async () => {
     await typeLines(np, ['']);
     await pasteData(np, {
@@ -1137,6 +1163,16 @@ try {
     });
     assert.equal((await blocks(np)).at(-1)[3], ' bold like the typing cell ');
     assert.equal(await np.locator('.ne-body .blk[data-type="table"]').count(), 1);
+    // A web address pasted into a cell is a link there too - but not with Ctrl+Shift+V.
+    await np.locator('.ne-body td', { hasText: /^Rate$/ }).click();
+    await np.keyboard.press('End');
+    await clipboardText(np, ': https://example.com/cell, here');
+    await np.keyboard.press('Control+v');
+    assert.equal((await tableGrid(np))[0][1], 'Rate: https://example.com/cell, here');
+    const cellLinks = () => np.locator('.ne-body td a').evaluateAll(els => els.map(a => [a.textContent, a.getAttribute('href')]));
+    assert.deepEqual(await cellLinks(), [['https://example.com/cell', 'https://example.com/cell']]);
+    await np.keyboard.press('Control+Shift+v');
+    assert.equal((await cellLinks()).length, 1, 'the text alone');
   });
 
   // ── Tables ──

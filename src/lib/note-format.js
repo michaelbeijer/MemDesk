@@ -224,6 +224,60 @@
     }
   }
 
+  // Web addresses in pasted text become links: "https://…" and "www.…",
+  // up to the next space. The full stop, comma or bracket that ends the
+  // sentence around an address is not part of it; a bracket closing one
+  // opened inside it is (…/Mercury_(planet)).
+  const WEB_ADDRESS = /(?<![\w@./-])(?:https?:\/\/|www\.(?=[\w-]+\.[\w-]))[^\s<>"]+/gi;
+  const OPENER = { ')': '(', ']': '[', '}': '{' };
+  const count = (s, c) => s.split(c).length - 1;
+  function trimAddress(s) {
+    let end = s.length;
+    for (; end; end--) {
+      const c = s[end - 1];
+      if (/[.,;:!?'*…]/.test(c)) continue;
+      const body = s.slice(0, end);
+      if (!OPENER[c] || count(body, OPENER[c]) >= count(body, c)) break;
+    }
+    return s.slice(0, end);
+  }
+
+  // Runs with the web addresses in their text as links of their own. A
+  // run that is a link already stays as it is.
+  function linkRuns(runs) {
+    const out = [];
+    for (const r of runs || []) {
+      const text = String((r && r.text) || '');
+      if (!text || r.href) { if (r) out.push(r); continue; }
+      let at = 0;
+      for (const m of text.matchAll(WEB_ADDRESS)) {
+        const url = trimAddress(m[0]);
+        const href = safeHref(url);
+        if (!href) continue;
+        if (m.index > at) out.push({ ...r, text: text.slice(at, m.index) });
+        out.push({ ...r, text: url, href });
+        at = m.index + url.length;
+      }
+      if (at < text.length) out.push(at ? { ...r, text: text.slice(at) } : r);
+    }
+    return out;
+  }
+
+  // The same for a document: its lines, its tables' cells and its boards'
+  // cards (a column's title is a name, not somewhere to click).
+  function linkify(doc) {
+    return doc.map(b => {
+      if (b.type === 'picture') return b;
+      if (b.type === 'table') return Object.assign({}, b, { rows: b.rows.map(row => row.map(c => Object.assign({}, c, { runs: linkRuns(c.runs) }))) });
+      if (b.type === 'board') {
+        return Object.assign({}, b, {
+          columns: b.columns.map(col => Object.assign({}, col, { cards: col.cards.map(k => Object.assign({}, k, { runs: linkRuns(k.runs) })) })),
+        });
+      }
+      return Object.assign({}, b, { runs: linkRuns(b.runs) });
+    });
+  }
+
   // ── HTML out ─────────────────────────────────────────────────────────
 
   const escHtml = s => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
@@ -1183,12 +1237,17 @@
   // What a paste becomes: the clipboard's HTML, read like mail; or, when
   // that brings no formatting and the text is Markdown (from a chat
   // assistant, say), the Markdown read as formatting. Empty lines at
-  // either end go. null means there is nothing to format: the text is
-  // pasted as it is.
+  // either end go, and web addresses in the text become links. null
+  // means there is nothing to format: the text is pasted as it is.
   function pasteDoc({ html, text } = {}) {
     let doc = html && /\S/.test(html) ? parseHtml(html) : null;
     if (doc && isEmpty(doc)) doc = null;
     if ((!doc || !hasFormatting(doc)) && looksLikeMarkdown(text)) doc = fromMarkdown(text);
+    // Plain text with a web address in it: its lines as they are, so the
+    // address can be a link.
+    if (!doc && linkRuns([{ text: String(text || '') }]).some(r => r.href)) {
+      doc = normaliseDoc(String(text).replace(/\r\n?/g, '\n').split('\n').map(line => block('p', [{ text: line }])));
+    }
     if (!doc) return null;
     // One cell copied on its own is its text, not a table of one; one
     // card, not a board of one.
@@ -1207,7 +1266,7 @@
     let j = doc.length;
     while (i < j && fmtBlank(doc[i])) i++;
     while (j > i && fmtBlank(doc[j - 1])) j--;
-    return i < j ? doc.slice(i, j) : null;
+    return i < j ? linkify(doc.slice(i, j)) : null;
   }
 
   // The note's content from its message parts: HTML when there is any,
@@ -1569,7 +1628,7 @@
     TYPES, LISTS, MAX_LEVEL,
     block, emptyDoc, normaliseRuns, normaliseDoc, docText, isEmpty, safeHref,
     picture, pictureSrcs, renamePictures, isIsland,
-    toHtml, toPlain, fromPlain, parseHtml, docFromParts, fromMarkdown, looksLikeMarkdown, hasFormatting, pasteDoc,
+    toHtml, toPlain, fromPlain, parseHtml, docFromParts, fromMarkdown, looksLikeMarkdown, hasFormatting, pasteDoc, linkRuns,
     mergeDocs, mergeBoards, sameDoc, table, onlyTable, tableText, MAX_COLS, MAX_ROWS,
     board, boardText, MAX_BOARD_COLS, MAX_CARDS,
   };

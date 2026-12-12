@@ -436,6 +436,49 @@ test('what a paste becomes', () => {
   assert.deepEqual(shape(evil), [['p', 0, false, '*loud*click']]);
 });
 
+test('web addresses in a paste become links', () => {
+  const links = text => fmt.linkRuns([{ text }]).map(r => (r.href ? `[${r.text}](${r.href})` : r.text)).join('');
+  assert.equal(links('see https://example.com/a?b=1#c now'), 'see [https://example.com/a?b=1#c](https://example.com/a?b=1#c) now');
+  assert.equal(links('www.example.com'), '[www.example.com](https://www.example.com/)');
+  assert.equal(links('HTTP://Example.com/x'), '[HTTP://Example.com/x](http://example.com/x)');
+  // What ends the sentence around an address is not part of it.
+  assert.equal(links('Read https://example.com/a. Then (see https://example.com/b), or "https://example.com/c"!'),
+    'Read [https://example.com/a](https://example.com/a). Then (see [https://example.com/b](https://example.com/b)), or "[https://example.com/c](https://example.com/c)"!');
+  // …but a bracket opened inside it is.
+  assert.equal(links('https://en.wikipedia.org/wiki/Mercury_(planet).'), '[https://en.wikipedia.org/wiki/Mercury_(planet)](https://en.wikipedia.org/wiki/Mercury_(planet)).');
+  assert.equal(links('a https://x.com/1, https://x.com/2'), 'a [https://x.com/1](https://x.com/1), [https://x.com/2](https://x.com/2)');
+  // Not addresses: nothing after the scheme, a word that only starts like one, other schemes, mail.
+  for (const s of ['https://', 'http://...', 'www.', 'www.example', 'awww.example.com', 'xhttps://example.com', 'javascript:alert(1)', 'file:///C:/x',
+    'ftp://example.com/x', 'me@www.example.com', 'example.com', 'C:\\Users\\me', '']) {
+    assert.equal(links(s), s, s);
+  }
+  // A link stays as it is, and marks are kept.
+  assert.deepEqual(fmt.linkRuns([{ text: 'https://a.com', href: 'https://b.com/' }]), [{ text: 'https://a.com', href: 'https://b.com/' }]);
+  assert.deepEqual(fmt.linkRuns([{ text: 'go www.a.com/x now', b: true }]),
+    [{ text: 'go ', b: true }, { text: 'www.a.com/x', b: true, href: 'https://www.a.com/x' }, { text: ' now', b: true }]);
+
+  const hrefs = doc => doc.flatMap(b => (b.runs || []).filter(r => r.href).map(r => [r.text, r.href]));
+  // Plain text: its lines as they are, the address a link.
+  const plain = fmt.pasteDoc({ text: '2026. A year\r\n\r\n  https://example.com/x  \r\n' });
+  assert.deepEqual(plain.map(b => [b.type, fmt.docText([b])]), [['p', '2026. A year'], ['p', ''], ['p', '  https://example.com/x  ']]);
+  assert.deepEqual(hrefs(plain), [['https://example.com/x', 'https://example.com/x']]);
+  assert.equal(fmt.hasFormatting(plain), true);
+  // HTML with nothing else to format, and Markdown.
+  assert.deepEqual(hrefs(fmt.pasteDoc({ html: '<span>at https://example.com/y</span>', text: 'at https://example.com/y' })), [['https://example.com/y', 'https://example.com/y']]);
+  assert.deepEqual(hrefs(fmt.pasteDoc({ text: '**Site:** https://example.com/z and [this](https://example.com/w)' })),
+    [['https://example.com/z', 'https://example.com/z'], ['this', 'https://example.com/w']]);
+  // A link in the HTML keeps its own address.
+  assert.deepEqual(hrefs(fmt.pasteDoc({ html: '<a href="https://real.example/">https://shown.example</a>' })), [['https://shown.example', 'https://real.example/']]);
+  // In a table's cells and a board's cards too.
+  const t = fmt.pasteDoc({ html: '<table><tr><td>a</td><td>https://example.com/t</td></tr><tr><td>b</td><td>c</td></tr></table>' });
+  assert.equal(t[0].rows[0][1].runs[0].href, 'https://example.com/t');
+  // A long paste stays quick: 20,000 lines, each with an address.
+  const big = Array.from({ length: 20000 }, (_, k) => `line ${k} https://example.com/${k})))…`).join('\n');
+  const t0 = Date.now();
+  assert.equal(hrefs(fmt.pasteDoc({ text: big })).length, 20000);
+  assert.ok(Date.now() - t0 < 3000, `took ${Date.now() - t0} ms`);
+});
+
 // ── Merging two edits of one note ────────────────────────────────────
 
 const P = text => B('p', text ? [T(text)] : []);
