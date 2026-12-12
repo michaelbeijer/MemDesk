@@ -248,7 +248,8 @@
     const out = [];
     for (const r of runs || []) {
       const text = String((r && r.text) || '');
-      if (!text || r.href) { if (r) out.push(r); continue; }
+      // Most text has no address in it: no need to look further.
+      if (!text || r.href || !/:\/\/|www\./i.test(text)) { if (r) out.push(r); continue; }
       let at = 0;
       for (const m of text.matchAll(WEB_ADDRESS)) {
         const url = trimAddress(m[0]);
@@ -1270,10 +1271,12 @@
   }
 
   // The note's content from its message parts: HTML when there is any,
-  // the plain text otherwise.
+  // the plain text otherwise. A web address in its text that is not a
+  // link yet is one from here on - an address typed in, or pasted before
+  // pasting made links - so every note's addresses can be clicked without
+  // any note being written again: the link is saved when the note next is.
   function docFromParts({ plain, html } = {}) {
-    if (html && String(html).trim()) return parseHtml(html);
-    return fromPlain(plain || '');
+    return linkify(html && String(html).trim() ? parseHtml(html) : fromPlain(plain || ''));
   }
 
   // ── Merging ──────────────────────────────────────────────────────────
