@@ -772,9 +772,10 @@
   // rail and back, for more room for the note: the rail says what is
   // folded there (the list's, which folder and how many notes), and opens
   // it again with a click; the list's also has New and Search. Remembered
-  // on this computer, as the folded folders are. A phone shows one thing
-  // at a time anyway: its stylesheet shows neither the buttons nor the
-  // rails.
+  // on this computer, as the folded folders are. The note's own bar has a
+  // button that folds both at once, or opens both again: the quick way to
+  // a wide note. A phone shows one thing at a time anyway: its stylesheet
+  // shows none of these buttons, nor the rails.
 
   function foldButton(pane, label) {
     return h('button', {
@@ -800,14 +801,36 @@
       }, icon('paneOpen', 20), els.listLabel));
   }
 
+  // Wide: the folders and the list both folded away.
+  const PANES = ['folders', 'list'];
+  const isWide = () => PANES.every(p => N.panes.has(p));
+
+  function wideButton() {
+    return paintWide(h('button', {
+      class: 'icon-btn pane-fold ne-wide', type: 'button', dataset: { key: 'note-wide' },
+      onclick: () => setPanes(isWide() ? [] : PANES),
+    }));
+  }
+
+  function paintWide(btn) {
+    const wide = isWide();
+    const label = wide ? 'Show the folders and the list again' : 'Widen the note (fold the folders and the list)';
+    btn.title = label;
+    btn.setAttribute('aria-label', label);
+    btn.setAttribute('aria-pressed', String(wide));
+    btn.replaceChildren(icon(wide ? 'narrow' : 'widen', 20));
+    return btn;
+  }
+
   function drawPanes() {
     if (!els.wrap) return;
-    for (const pane of ['folders', 'list']) {
+    for (const pane of PANES) {
       const folded = N.panes.has(pane);
       els.wrap.classList.toggle(`fold-${pane}`, folded);
       const btn = els.wrap.querySelector(`[data-key="fold-${pane}"]`);
       if (btn) btn.setAttribute('aria-expanded', String(!folded));
     }
+    for (const btn of els.wrap.querySelectorAll('[data-key="note-wide"]')) paintWide(btn);
   }
 
   function foldPane(pane, folded) {
@@ -817,6 +840,18 @@
     // The button pressed has gone: the focus goes to the one that undoes it.
     const undo = els.wrap && els.wrap.querySelector(`[data-key="${folded ? 'unfold' : 'fold'}-${pane}"]`);
     if (undo) undo.focus();
+    savePanes();
+  }
+
+  // The note's button: these folded, the others open. It stays where it
+  // is, so the focus does too.
+  function setPanes(folded) {
+    N.panes = new Set(folded);
+    drawPanes();
+    savePanes();
+  }
+
+  function savePanes() {
     const prefs = N.ctx && N.ctx.prefs;
     if (!prefs) return;
     try {
@@ -1452,7 +1487,7 @@
     els.bar = h('div', { class: 'ne-bar' });
     els.bannerSlot = h('div', { class: 'ne-banner-slot' });
     const title = c.scratch ? h('h2', { class: 'ne-title scratch-title', dataset: { key: 'scratch-title' } },
-      icon('edit', 22), h('span', { class: 'st-name', text: notesLogic.SCRATCHPAD_TITLE })) : h('input', {
+      icon('edit', 22), h('span', { class: 'st-name', text: notesLogic.SCRATCHPAD_TITLE }), wideButton()) : h('input', {
       class: 'ne-title', type: 'text', placeholder: 'Title', 'aria-label': 'Title',
       value: c.title, maxlength: String(notesLogic.MAX_TITLE), dataset: { key: 'note-title' },
       disabled: c.bodyState !== 'ready',
@@ -1505,7 +1540,7 @@
       const line = els.editor.querySelector('.scratch-title');
       const old = line && line.querySelector('.ne-status');
       if (old) old.replaceWith(els.status);
-      else if (line) line.append(els.status);
+      else if (line) line.querySelector('.ne-wide').before(els.status);
       drawStatus();
       return;
     }
@@ -1518,6 +1553,7 @@
       }, icon('back')),
       els.status,
       h('div', { class: 'spacer' }),
+      wideButton(),
       c.note ? favouriteButton(c.note) : null,
       h('button', {
         class: 'ne-folder', type: 'button', 'aria-haspopup': 'menu', 'aria-expanded': 'false',
