@@ -2053,6 +2053,35 @@ try {
     assert.equal(await fp.locator('.folder-items').isVisible(), true, 'the folders back');
     assert.deepEqual(await pref(), []);
 
+    // The note's own button: both away in one click, both back in another.
+    const wide = fp.locator('.ne-bar [data-key="note-wide"]');
+    assert.equal(await wide.getAttribute('aria-pressed'), 'false');
+    assert.match(await wide.getAttribute('title'), /^Widen the note/);
+    await wide.click();
+    assert.ok(await width('.notes-folders') <= 56 && await width('.notes-list') <= 56, 'both, rails');
+    assert.ok(await width('.note-editor') > oneFolded + 200, 'the note as wide as with both folded');
+    assert.deepEqual((await pref()).sort(), ['folders', 'list'], 'remembered');
+    assert.equal(await wide.getAttribute('aria-pressed'), 'true');
+    assert.match(await wide.getAttribute('title'), /^Show the folders and the list/);
+    assert.equal(await fp.evaluate(() => document.getElementById('gkb-board-host').shadowRoot.activeElement.dataset.key), 'note-wide', 'the focus stays on it');
+    await wide.click();
+    assert.equal(await width('.note-editor'), before, 'both back');
+    assert.deepEqual(await pref(), []);
+    // One folded by hand: the button folds the other as well.
+    await fp.locator('[data-key="fold-list"]').click();
+    await wide.click();
+    assert.deepEqual((await pref()).sort(), ['folders', 'list']);
+    // The scratchpad has it too, and it says the same.
+    await fp.locator('[data-key="unfold-list"]').click();
+    await fp.locator('.note-item.scratch-item').click();
+    const wideScratch = fp.locator('.scratch-title [data-key="note-wide"]');
+    await wideScratch.waitFor();
+    assert.equal(await wideScratch.getAttribute('aria-pressed'), 'false', 'the list unfolded: not wide');
+    await wideScratch.click();
+    assert.deepEqual((await pref()).sort(), ['folders', 'list']);
+    await wideScratch.click();
+    assert.deepEqual(await pref(), []);
+
     // Remembered for next time: folded when the notes open.
     const again = await openPage();
     await again.evaluate(() => window.chrome.storage.local.set({ 'pref:test@example.com:notePanes': ['list'] }));
@@ -2064,6 +2093,7 @@ try {
     // No room on a narrow screen: no buttons, and nothing folded away.
     await again.setViewportSize({ width: 740, height: 900 });
     assert.equal(await again.locator('[data-key="fold-folders"]').isVisible(), false);
+    assert.equal(await again.locator('[data-key="note-wide"]').first().isVisible(), false);
     assert.equal(await again.locator('.pane-rail').first().isVisible(), false);
     await fp.context().close();
     await again.context().close();
