@@ -7,6 +7,10 @@
 // Dragging is the quick way to move things, but every action is also on
 // the card's "⋯" menu, so nothing needs a mouse.
 //
+// The scratchpad floats over all three tabs (ns.notes.pad): the board
+// puts its layer in the overlay, hides it with the account panels, and
+// tells it when the board opens, which opens it if it is pinned.
+//
 // The phone app (addon/app) runs this same board as the app itself rather
 // than over Gmail: it sets ns.boardFrame - where to draw, the tab to start
 // on, what the notes need from it, and a copy of the board as last shown,
@@ -155,6 +159,9 @@
       // Which folders are folded, on this computer, for this account.
       prefs,
     }, frame && frame.notes));
+    // The scratchpad, over every tab and under the dialogs opened from it.
+    els.pad = ns.notes.pad();
+    els.overlay.insertBefore(els.pad, els.drawerLayer);
 
     ns.calendar.init(Object.assign({
       root,
@@ -230,6 +237,7 @@
     }
     checkLicence();
     showView();
+    if (!blocked()) ns.notes.boardOpened({ focus: !frame || frame.focus !== false });
   }
 
   function showView() {
@@ -324,7 +332,7 @@
 
   function switchView(view) {
     if (view === S.view || !S.open) return;
-    // The notes, or the calendar's scratchpad tile.
+    // The notes, and the scratchpad.
     ns.notes.flush();
     closeMenu(root);
     S.search = null;
@@ -388,16 +396,19 @@
 
   // ── Keyboard ─────────────────────────────────────────────────────────
 
-  // Esc peels back one layer at a time: card editor or drawer, then
-  // search, then board. Open menus handle their own Esc before it gets here.
+  // Esc peels back one layer at a time: card editor or drawer, then the
+  // scratchpad, then search, then board. Open menus handle their own Esc
+  // before it gets here.
   function onOverlayKey(e) {
-    if (S.view === 'notes' && !S.editor && ns.notes.handleKey(e)) return;
-    if (S.view === 'calendar' && !S.editor && !S.drawer && !isMenuOpen(root) && ns.calendar.handleKey(e)) return;
+    const pad = ns.notes.padOpen();
+    if (S.view === 'notes' && !S.editor && !pad && ns.notes.handleKey(e)) return;
+    if (S.view === 'calendar' && !S.editor && !S.drawer && !pad && !isMenuOpen(root) && ns.calendar.handleKey(e)) return;
     if (e.key === 'Escape') {
       if (isMenuOpen(root)) return;
       e.preventDefault();
       if (S.editor) closeEditor();
       else if (S.drawer) closeDrawer();
+      else if (pad) ns.notes.closePad();
       else if (S.search) closeSearch();
       else close();
       return;
@@ -423,9 +434,10 @@
 
   // A modal that lets Tab wander into the page behind it is not modal.
   function trapFocus(e) {
-    const scope = S.editor ? els.editorLayer : S.drawer ? els.drawerLayer : els.overlay;
+    const pad = !S.editor && !S.drawer && ns.notes.padOpen();
+    const scope = S.editor ? els.editorLayer : S.drawer ? els.drawerLayer : pad ? els.pad.querySelector('.pad') : els.overlay;
     // A dialog's own fields count, a card's front and back among them.
-    const fields = S.editor ? ', [contenteditable="true"]' : '';
+    const fields = S.editor || pad ? ', [contenteditable="true"]' : '';
     const focusable = [...scope.querySelectorAll(`button:not([disabled]), input:not([disabled]), textarea:not([disabled]), select:not([disabled]), a[href]${fields}`)]
       .filter(el => el.getClientRects().length);
     if (!focusable.length) return;
@@ -542,8 +554,8 @@
     els.settings.hidden = notes || calendar;
     els.settings.disabled = S.status !== 'ready';
     for (const t of els.tabs.children) t.setAttribute('aria-selected', String(t.dataset.view === S.view));
-    // The calendar's scratchpad tile has a "Saved 5s ago" of its own.
-    if (notes || calendar) ns.notes.tick();
+    // The scratchpad has a "Saved 5s ago" of its own, on every tab.
+    ns.notes.tick();
     if (calendar) ns.calendar.tick();
   }
 
@@ -555,6 +567,8 @@
 
     updateBar();
     closeMenu(root);
+    // No scratchpad over an account panel or the licence: nothing in it would work.
+    if (els.pad) els.pad.hidden = blocked() || PANEL_STATES.has(S.status);
 
     const key = focusKey();
     const scroll = captureScroll();

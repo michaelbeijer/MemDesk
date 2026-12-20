@@ -1,6 +1,6 @@
 # MemDesk privacy policy
 
-*Last updated: 28 November 2026*
+*Last updated: 20 December 2026*
 
 MemDesk is a Chrome extension, a phone panel in the Gmail app and a
 phone app, made by Michael Beijer. This policy says what they do with your
@@ -79,8 +79,8 @@ Google.
   and they are gone when it closes.
 - **In Chrome:** a copy of the board's column layout, and your own card titles, notes
   and colours, in Chrome's sync storage (so they follow your Chrome profile);
-  card order and a few view settings (including which calendars to show) in
-  this browser only.
+  card order and a few view settings (including which calendars to show,
+  and which note you had open last) in this browser only.
 - **The access tokens** that let the extension talk to Gmail, and to Calendar
   and Tasks, are kept in memory for the browser session only, and are gone
   when Chrome closes.

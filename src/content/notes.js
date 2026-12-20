@@ -12,19 +12,21 @@
 // is showing. Its element is built once and kept, so that a board redraw
 // never pulls the text box out from under someone who is typing.
 //
-// The scratchpad is the note that is open whenever no other one is: one
-// note with a fixed id, shared by every computer and phone, there to type
-// into the moment the notes appear. It is pinned at the top of the list,
-// and cannot be renamed, moved or deleted. The calendar's week, in two
-// rows, shows it too, in a tile of its own (scratchTile): a second editor
-// on the same state, saved and merged by this file.
+// The scratchpad is one note with a fixed id, shared by every computer
+// and phone, that floats over whichever tab is open (pad): centred, the
+// page showing round its edges, or closed to a small bar at the bottom
+// right. Pinned, it opens - ready to type into - whenever the board does.
+// It is a second editor on its own state, saved and merged by this file
+// like the open note. It is listed first in "All notes", and cannot be
+// renamed, moved or deleted. With no note open, the note's place shows
+// the one open last on this computer.
 //
 // The phone app (addon/app) runs this same view full-screen on a phone,
 // with a different way to Gmail behind notesStore. A phone shows one
 // thing at a time, and the element says which (data-view): "home", the
-// search box and the scratchpad; "list", the notes in a folder or a
-// search; or "note", a note full-screen. The note's Back button and the
-// folder tree's button only show in the phone's stylesheet.
+// search box and every note; "list", the notes in a folder or a search;
+// or "note", a note full-screen. The note's Back button and the folder
+// tree's button only show in the phone's stylesheet.
 // ─────────────────────────────────────────────────────────────────────
 
 (function () {
@@ -60,12 +62,13 @@
     error: '',
     loadedAt: 0,
     loading: null,
-    current: null,      // the note being edited - see newCurrent(); the scratchpad when no other is
-    scratch: null,      // the scratchpad being edited, here or in the calendar's tile, open here or not
+    current: null,      // the note being edited - see newCurrent(); null when none is open
+    scratch: null,      // the scratchpad, edited in its floating pad, open or not
     scratchNote: null,  // the scratchpad's message, once listed (null: never saved yet)
     scratchKnown: false, // whether the listing has said if there is one
-    browsing: false,    // a phone: the list is showing, rather than the scratchpad
+    browsing: false,    // a phone: a folder or a search is showing, rather than every note
     wantFocus: false,   // put the cursor in the scratchpad once it is ready
+    lastDone: false,    // the note open last time has been looked for
     chain: Promise.resolve(), // saves and moves run one after another
     folders: [],        // notesLogic.folderTree(), from the last listing
     folder: '',         // the folder shown; '' for all notes
@@ -90,9 +93,10 @@
   let searchTimer = 0;
   let findTimer = 0;
   const els = {};
-  // The calendar's scratchpad tile: its element, editor and status line,
-  // the state it shows, and whether the notes' editor changed that since.
-  const T = { el: null, body: null, status: null, ed: null, for: null, stale: false };
+  // The scratchpad's pad: the layer over the tabs, its panel, the closed
+  // bar, the editor and status line, the state the editor shows, whether
+  // it is open, and whether it is pinned (null until read).
+  const P = { el: null, panel: null, tab: null, pin: null, body: null, status: null, ed: null, for: null, open: false, pinned: null };
 
   // ── Setup ────────────────────────────────────────────────────────────
 
@@ -110,25 +114,21 @@
   }
 
   // Account trouble goes to the board, which shows its panel in place of
-  // the notes - but only while the notes are showing. The calendar works
-  // without Gmail, and its scratchpad tile says what went wrong itself.
+  // the notes - but only while the notes are showing. Elsewhere the
+  // scratchpad says what went wrong itself.
   function stateError(err) {
     if (els.wrap && els.wrap.isConnected) N.ctx.onStateError(err);
   }
 
   function element() {
-    if (els.wrap) {
-      // The scratchpad was typed into in the calendar's tile meanwhile.
-      if (els.edStale) drawEditor();
-      return els.wrap;
-    }
+    if (els.wrap) return els.wrap;
 
     els.search = h('input', {
       type: 'search', placeholder: 'Search notes', 'aria-label': 'Search notes',
       dataset: { key: 'notes-search' },
       oninput: e => {
         N.query = e.target.value;
-        // On a phone, a search shows the list in place of the scratchpad.
+        // On a phone, a search is a step in, which Back takes back.
         if (N.query.trim() && !N.browsing) { N.browsing = true; setView(); }
         clearTimeout(searchTimer);
         searchTimer = setTimeout(() => load({ force: true }), 400);
@@ -180,20 +180,21 @@
     els.editor = h('section', { class: 'note-editor', 'aria-label': 'Note' });
     els.wrap = h('div', { class: 'notes', dataset: { folders: 'closed' } }, els.foldersPane, els.list, els.editor);
     drawPanes();
-    if (!N.current) N.current = scratchState();
+    scratchState();
     drawFolders();
     drawList();
     drawEditor();
-    // Text typed last time and not saved before the page went.
-    const c = N.current;
-    if (c && c.dirty) laterSave(c);
+    restoreLast();
     return els.wrap;
   }
 
   // The scratchpad's state, made the first time anything wants it: from
-  // the phone app's copy if there is one, or waiting for the list.
+  // the phone app's copy if there is one - with any text typed last time
+  // and not saved before the page went, saved now - or waiting for the list.
   function scratchState() {
-    if (!N.scratch && !fromCopy()) pendingScratch();
+    if (N.scratch) return N.scratch;
+    if (!fromCopy()) pendingScratch();
+    else if (N.scratch.dirty) laterSave(N.scratch);
     return N.scratch;
   }
 
@@ -290,6 +291,7 @@
         N.loadedAt = Date.now();
         catchUpCurrent();
         readyScratch();
+        if (!query) restoreLast();
         N.ctx.onLoaded();
         searchInside(query);
       } catch (err) {
@@ -298,8 +300,7 @@
         if (s && s.bodyState === 'loading' && !N.scratchKnown) {
           s.bodyState = 'error';
           s.error = err.message;
-          if (s === N.current) drawEditor();
-          drawTile();
+          drawPad();
         }
         if (api.STATE_CODES.has(err.code)) {
           N.status = 'idle';
@@ -355,20 +356,16 @@
   }
 
   // Once the list has said whether there is a scratchpad: the one waiting
-  // for that is shown, here or in the tile - its text read, or empty if
-  // there is none yet.
+  // for that is shown - its text read, or empty if there is none yet.
   function readyScratch() {
     const s = N.scratch;
     if (!s || !N.scratchKnown) return;
-    if (s === N.current) {
-      if (s.bodyState !== 'ready') showScratch();
-      return;
-    }
     if (s.bodyState === 'ready' || (s.bodyState === 'loading' && s.note)) return; // ready, or being read
     if (N.scratchNote) loadBody(scratchCurrent(N.scratchNote));
     else {
       scratchCurrent(null);
-      drawTile();
+      drawPad();
+      scratchReady();
     }
   }
 
@@ -408,7 +405,7 @@
         if (input && input.value !== c.title && N.ctx.root.activeElement !== input) input.value = c.title;
         applyHighlights();
       }
-      if (T.ed && T.for === c) T.ed.replaceDoc(merged.doc, merged.map);
+      if (P.ed && P.for === c) P.ed.replaceDoc(merged.doc, merged.map);
       if (typed) toast(N.ctx.root, 'Also changed on another device in the meantime: both changes are kept.');
       keepDraft(c);
       if (c.dirty) laterSave(c);
@@ -446,7 +443,7 @@
 
   function drawList() {
     if (!els.items) return;
-    const curKey = N.current && N.current.key;
+    const curKey = N.current ? N.current.key : '';
     const shown = visibleNotes();
     const searching = !!N.query.trim();
     if (els.scope) {
@@ -474,7 +471,7 @@
     // elsewhere, where it is listed (a search that finds it).
     const scratch = shown.find(n => n.key === SCRATCH_KEY) || (!N.folder && !searching && N.scratchKnown && !N.scratchNote ? 'new' : null);
     const rest = shown.filter(n => n.key !== SCRATCH_KEY);
-    const pinned = scratch ? [scratchItem(scratch === 'new' ? null : scratch, curKey)] : [];
+    const pinned = scratch ? [scratchItem(scratch === 'new' ? null : scratch)] : [];
     if (!rest.length) {
       let text = searching ? 'No notes match.' : 'No notes yet.';
       if (N.folder) text = searching ? 'No notes in this folder match.' : 'No notes in this folder yet.';
@@ -512,19 +509,12 @@
     }));
   }
 
-  // The scratchpad's entry: pinned, not draggable, and on a phone it goes
-  // back to the scratchpad rather than opening it full-screen.
-  function scratchItem(n, curKey) {
+  // The scratchpad's entry: first, not draggable, and opening its pad.
+  function scratchItem(n) {
     return h('button', {
       class: 'note-item scratch-item', type: 'button', role: 'listitem',
-      'aria-current': curKey === SCRATCH_KEY ? 'true' : null,
       dataset: { key: 'note:scratchpad', note: SCRATCH_KEY },
-      onclick: () => {
-        N.browsing = false;
-        if (n) openNote(n);
-        else showScratch();
-        setView();
-      },
+      onclick: () => openPad({ focus: true }),
     },
       h('span', { class: 'ni-top' },
         h('span', { class: 'ni-title' }, icon('edit', 16), h('span', {}, marked(notesLogic.SCRATCHPAD_TITLE))),
@@ -1344,39 +1334,49 @@
     return Object.assign(scratchCurrent(null), { doc: null, bodyState: 'loading' });
   }
 
-  // Whenever no other note is open: the scratchpad - as it is, if it has
-  // been read already (the calendar's tile may have edits in it), caught
-  // up if there is a newer version.
-  function showScratch() {
-    const c = N.current;
-    if (c && c.scratch && c.bodyState === 'ready') return;
-    const s = N.scratch;
-    if (s && s.bodyState === 'ready') {
-      flush();
-      N.current = s;
-      N.findIndex = 0;
-      drawList();
-      drawEditor();
-      applyHighlights();
-      scratchReady();
-      catchUpCurrent();
-      return;
-    }
-    if (N.scratchNote) { openNote(N.scratchNote, { force: true }); return; }
+  // No note open: the note's place says how to open one.
+  function showNone() {
     flush();
-    N.current = N.scratchKnown ? scratchCurrent(null) : pendingScratch();
+    N.current = null;
+    N.findIndex = 0;
     drawList();
     drawEditor();
-    scratchReady();
   }
 
   // The cursor goes into the scratchpad once it can take typing, if it
   // was asked for before then.
   function scratchReady() {
-    const c = N.current;
-    if (!N.wantFocus || !c || !c.scratch || c.bodyState !== 'ready') return;
+    const s = N.scratch;
+    if (!N.wantFocus || !P.open || !P.ed || P.for !== s || !s || s.bodyState !== 'ready') return;
     N.wantFocus = false;
-    focusField('note-body');
+    P.ed.focus();
+  }
+
+  // ── The note open last ───────────────────────────────────────────────
+  //
+  // Opened again when the notes are next shown with none open, once the
+  // list is in: remembered on this computer. Not on a phone, which opens
+  // on the list of notes.
+
+  const narrow = () => !!(window.matchMedia && window.matchMedia('(max-width: 760px)').matches);
+
+  function rememberLast(key) {
+    const prefs = N.ctx && N.ctx.prefs;
+    if (!prefs || !key) return;
+    try { Promise.resolve(prefs.set('lastNote', key)).catch(() => {}); } catch (err) { /* not remembered */ }
+  }
+
+  function restoreLast() {
+    const prefs = N.ctx && N.ctx.prefs;
+    if (N.lastDone || N.current || N.status !== 'ready' || !prefs || narrow()) return;
+    N.lastDone = true;
+    let asked;
+    try { asked = Promise.resolve(prefs.get('lastNote')); } catch (err) { return; }
+    asked.then(key => {
+      if (N.current || !key) return;
+      const n = N.notes.find(x => x.key === key);
+      if (n && n.key !== SCRATCH_KEY) openNote(n);
+    }).catch(() => {});
   }
 
   function newNote() {
@@ -1388,22 +1388,19 @@
   }
 
   function openNote(note, { force = false } = {}) {
+    if (note.key === SCRATCH_KEY) { openPad({ focus: true }); return; }
     if (!force && N.current && N.current.key === note.key) return;
-    if (note.key === SCRATCH_KEY && N.scratch && N.scratch.bodyState === 'ready' && N.current !== N.scratch) {
-      showScratch();
-      return;
-    }
     flush();
-    const c = note.key === SCRATCH_KEY ? scratchCurrent(note) : newCurrent(note);
+    const c = newCurrent(note);
     N.current = c;
+    rememberLast(note.key);
     N.findIndex = 0;
     drawList();
     drawEditor();
     loadBody(c);
   }
 
-  // A note's text, read from Gmail. The scratchpad's goes to the
-  // calendar's tile as well, whether or not it is open here.
+  // A note's text, read from Gmail: the open note's, or the scratchpad's.
   function loadBody(c) {
     const wanted = () => N.current === c || N.scratch === c;
     notesStore.body(c.note).then(doc => {
@@ -1414,16 +1411,18 @@
       if (N.current === c) {
         drawEditor();
         applyHighlights();
+      }
+      if (N.scratch === c) {
+        drawPad();
         scratchReady();
       }
-      if (N.scratch === c) drawTile();
     }, err => {
       if (!wanted()) return;
       c.bodyState = 'error';
       c.error = err.message;
       if (api.STATE_CODES.has(err.code)) stateError(err);
       if (N.current === c) drawEditor();
-      if (N.scratch === c) drawTile();
+      if (N.scratch === c) drawPad();
     });
   }
 
@@ -1433,9 +1432,9 @@
     if (el) el.focus();
   }
 
-  // What a phone shows: the scratchpad, the list, or a note.
+  // What a phone shows: every note, a folder or search, or a note.
   function setView() {
-    const view = N.current && !N.current.scratch ? 'note' : N.browsing ? 'list' : 'home';
+    const view = N.current ? 'note' : N.browsing ? 'list' : 'home';
     if (els.wrap) els.wrap.dataset.view = view;
     if (view !== N.view) {
       N.view = view;
@@ -1448,20 +1447,21 @@
   // leaving the edits behind.
   async function closeNote() {
     const c = N.current;
-    if (!c || c.scratch) return;
+    if (!c) return;
     await flush();
     if (N.current !== c) return;
     if (c.dirty) {
       toast(N.ctx.root, 'Not saved yet, so the note stays open. Try again in a moment.', { kind: 'error' });
       return;
     }
-    showScratch();
+    showNone();
   }
 
-  // A phone's Back: a note back to where it was opened from, and the list
-  // back to the scratchpad, with the search and the folder cleared.
+  // A phone's Back: the scratchpad closed, a note back to where it was
+  // opened from, and a folder or search back to every note.
   async function back() {
-    if (N.current && !N.current.scratch) return closeNote();
+    if (P.open) { closePad(); return; }
+    if (N.current) return closeNote();
     if (!N.browsing) return;
     N.browsing = false;
     setFoldersOpen(false);
@@ -1470,24 +1470,32 @@
     setView();
   }
 
-  // How far from the scratchpad: 0 there, 1 in the list or a note opened
-  // from the scratchpad, 2 in a note opened from the list.
+  // How many steps in from every note: a folder or search, a note, and
+  // the scratchpad open over them, one each.
   function depth() {
-    const inNote = !!(N.current && !N.current.scratch);
-    return (N.browsing ? 1 : 0) + (inNote ? 1 : 0);
+    return (N.browsing ? 1 : 0) + (N.current ? 1 : 0) + (P.open ? 1 : 0);
   }
 
   function drawEditor() {
     if (!els.editor) return;
     setView();
     const c = N.current;
-    if (!c) return;
-    els.editor.classList.toggle('scratch', !!c.scratch);
+    if (!c) {
+      if (els.ed) els.ed.destroy();
+      els.ed = null;
+      els.bar = null;
+      els.status = null;
+      els.editor.replaceChildren(h('div', { class: 'ne-none' },
+        icon('note', 40),
+        h('p', { text: 'Choose a note, or start a new one.' }),
+        h('button', { class: 'btn btn-tonal', type: 'button', dataset: { key: 'none-new' }, onclick: () => newNote() }, icon('add', 18), 'New note')));
+      drawFind();
+      return;
+    }
 
     els.bar = h('div', { class: 'ne-bar' });
     els.bannerSlot = h('div', { class: 'ne-banner-slot' });
-    const title = c.scratch ? h('h2', { class: 'ne-title scratch-title', dataset: { key: 'scratch-title' } },
-      icon('edit', 22), h('span', { class: 'st-name', text: notesLogic.SCRATCHPAD_TITLE }), wideButton()) : h('input', {
+    const title = h('input', {
       class: 'ne-title', type: 'text', placeholder: 'Title', 'aria-label': 'Title',
       value: c.title, maxlength: String(notesLogic.MAX_TITLE), dataset: { key: 'note-title' },
       disabled: c.bodyState !== 'ready',
@@ -1502,19 +1510,14 @@
     const ed = ns.noteEditor.create({
       root: N.ctx.root,
       dialog: N.ctx.dialog, // a card opens in a box over the board
-      onChange: () => {
-        edited(c, { doc: ed.getDoc() });
-        if (c === N.scratch) T.stale = true;
-      },
+      onChange: () => edited(c, { doc: ed.getDoc() }),
       contents: { shown: N.contents, onToggle: saveContents },
       onPicture: (src, info) => pictureShown(c, src, info),
     });
     els.ed = ed;
-    els.edStale = false;
     ed.setDoc(c.doc || fmt.emptyDoc());
     ed.setEditable(c.bodyState === 'ready',
-      c.bodyState === 'loading' ? 'Loading…' : c.bodyState === 'error' ? 'Couldn’t load this note.'
-        : c.scratch ? `Jot anything down. It saves as you type, as a note in Gmail under “${notesStore.labelName()}”.` : 'Write here…');
+      c.bodyState === 'loading' ? 'Loading…' : c.bodyState === 'error' ? 'Couldn’t load this note.' : 'Write here…');
 
     els.findSlot = h('div', { class: 'ne-find-slot' });
     els.editor.replaceChildren(els.bar, els.bannerSlot, els.findSlot, title, ed.toolbar, ed.linkbar, ed.tablebar, ed.boardbar,
@@ -1532,18 +1535,6 @@
     if (!c || !els.bar) return;
     const foreign = !!(c.note && !c.note.own);
     els.status = h('span', { class: 'ne-status', 'aria-live': 'polite' });
-    // The scratchpad's status sits on its title line: there is nothing
-    // else for a bar to hold.
-    if (c.scratch) {
-      els.bar.replaceChildren();
-      els.bannerSlot.replaceChildren('');
-      const line = els.editor.querySelector('.scratch-title');
-      const old = line && line.querySelector('.ne-status');
-      if (old) old.replaceWith(els.status);
-      else if (line) line.querySelector('.ne-wide').before(els.status);
-      drawStatus();
-      return;
-    }
     // (replaceChildren would show a null as the word "null": the missing
     // buttons are left out instead.)
     els.bar.replaceChildren(...[
@@ -1577,11 +1568,10 @@
     drawStatus();
   }
 
-  // The status line above the open note, and the one in the calendar's
-  // scratchpad tile.
+  // The status line above the open note, and the scratchpad's.
   function drawStatus() {
     if (els.status && N.current) statusInto(els.status, N.current);
-    if (T.status && N.scratch) statusInto(T.status, N.scratch);
+    if (P.status && N.scratch) statusInto(P.status, N.scratch);
   }
 
   function statusInto(el, c) {
@@ -1616,8 +1606,8 @@
   }
 
   // A save a moment after the typing stops. Each note keeps its own timer:
-  // the scratchpad, typed into in the calendar's tile, must not put off
-  // the save of the note open here, or the other way round.
+  // the scratchpad must not put off the save of the note open here, or
+  // the other way round.
   function laterSave(c) {
     clearTimeout(c.timer);
     c.timer = setTimeout(() => save(c), AUTOSAVE_MS);
@@ -1668,7 +1658,7 @@
     if (Object.keys(map).length) {
       c.doc = fmt.renamePictures(c.doc, map);
       if (N.current === c && els.ed) els.ed.renamePictures(map);
-      if (T.ed && T.for === c) T.ed.renamePictures(map);
+      if (P.ed && P.for === c) P.ed.renamePictures(map);
     }
     const kept = new Set(fmt.pictureSrcs(doc));
     const gone = new Set([...fmt.pictureSrcs(before || []), ...(c.uploads ? c.uploads.values() : [])].filter(id => !kept.has(id)));
@@ -1717,6 +1707,7 @@
         c.savedAt = Date.now();
         c.conflicts = 0;
         if (c.scratch) { N.scratchNote = saved; N.scratchKnown = true; }
+        else if (N.current === c) rememberLast(saved.key);
         c.error = '';
         N.notes = [saved, ...N.notes.filter(n => n.key !== oldKey && n.key !== saved.key)];
         // A first save is one more note: the counts by the folders change.
@@ -1746,9 +1737,9 @@
     return N.chain;
   }
 
-  // Whatever is pending, now - in the open note and in the scratchpad,
-  // which the calendar's tile may have changed. Called on Ctrl+S, on
-  // switching notes or tabs, and when the board closes.
+  // Whatever is pending, now - in the open note and in the scratchpad.
+  // Called on Ctrl+S, on switching notes or tabs, on closing the
+  // scratchpad, and when the board closes.
   function flush() {
     for (const c of new Set([N.current, N.scratch])) {
       if (!c) continue;
@@ -1758,64 +1749,146 @@
     return N.chain;
   }
 
-  // ── The calendar's scratchpad tile ───────────────────────────────────
+  // ── The scratchpad's pad ───────────────────────────────────────────
   //
-  // The eighth space in the calendar's week of two rows. The scratchpad
-  // in an editor with no toolbar - its keys and typed lists still work -
-  // editing N.scratch, so the saving, merging and drafts are the ones
-  // above. The tile and the notes are never on screen together, so each
-  // takes up what the other changed when it is shown (T.stale,
-  // els.edStale). Built once and kept, like the notes' element: the
-  // calendar moves it into each week it draws without rebuilding it, so
-  // a redraw never takes the text box from under someone typing.
+  // A layer the board puts over every tab, built once and kept. Its
+  // editor is there only while it is open (its text is kept in its state
+  // meanwhile), so a closed scratchpad holds nothing in the page that
+  // could be taken for the open note's. Open, the scratchpad sits in the middle with the page
+  // showing round it, over a shade that closes it when clicked; closed,
+  // a small bar at the bottom right opens it again. Esc closes it too
+  // (the board's Esc, which peels back one layer at a time). Its pin is
+  // remembered on this computer: pinned, it opens whenever the board does.
 
-  function scratchTile() {
-    if (!T.el) {
-      T.status = h('span', { class: 'ne-status' });
-      T.body = h('div', { class: 'scratch-tile-body' });
-      T.el = h('section', {
-        class: 'day scratch-tile', role: 'listitem', 'aria-label': notesLogic.SCRATCHPAD_TITLE,
-        // Ctrl+S saves here too, rather than Chrome's "Save page as".
-        onkeydown: e => {
-          if ((e.ctrlKey || e.metaKey) && !e.altKey && e.key.toLowerCase() === 's') {
-            e.preventDefault();
-            flush();
-          }
-        },
+  function pad() {
+    if (P.el) return P.el;
+    P.status = h('span', { class: 'pad-status', 'aria-live': 'polite' });
+    P.body = h('div', { class: 'pad-body' });
+    P.pin = h('button', {
+      class: 'icon-btn pad-pin', type: 'button', dataset: { key: 'pad-pin' },
+      onclick: () => setPinned(!P.pinned),
+    });
+    P.panel = h('section', {
+      class: 'pad', role: 'dialog', 'aria-label': notesLogic.SCRATCHPAD_TITLE, tabindex: '-1',
+      // Ctrl+S saves here too, rather than Chrome's "Save page as"; and
+      // the tab behind gets none of the keys typed here (the calendar's
+      // t, j, k…), Esc and Tab apart, which the board looks after.
+      onkeydown: e => {
+        if ((e.ctrlKey || e.metaKey) && !e.altKey && e.key.toLowerCase() === 's') {
+          e.preventDefault();
+          flush();
+        }
+        if (e.key !== 'Escape' && e.key !== 'Tab') e.stopPropagation();
       },
-      h('header', { class: 'day-head' },
-        icon('edit', 16), h('span', { class: 'dname', text: notesLogic.SCRATCHPAD_TITLE }), T.status),
-      T.body);
-    }
-    scratchState();
-    load(); // only if the list is more than a minute old: newer versions from elsewhere
-    readyScratch();
-    if (T.for !== N.scratch || T.stale || !T.ed) drawTile();
-    drawStatus();
-    return T.el;
+    },
+    h('header', { class: 'pad-head' },
+      icon('edit', 22),
+      h('h2', { class: 'pad-name', text: notesLogic.SCRATCHPAD_TITLE }),
+      P.status,
+      h('div', { class: 'spacer' }),
+      P.pin,
+      h('button', {
+        class: 'icon-btn', type: 'button', title: 'Close (Esc)', 'aria-label': 'Close the Scratchpad',
+        dataset: { key: 'pad-close' }, onclick: () => closePad(),
+      }, icon('close'))),
+    P.body);
+    P.tab = h('button', {
+      class: 'pad-tab', type: 'button', title: 'Open the Scratchpad', dataset: { key: 'pad-tab' },
+      onclick: () => openPad({ focus: true }),
+    }, icon('edit', 18), h('span', { text: notesLogic.SCRATCHPAD_TITLE }));
+    P.el = h('div', { class: 'pad-layer', dataset: { open: 'false' } },
+      h('div', { class: 'pad-shade', 'aria-hidden': 'true', onclick: () => closePad() }),
+      P.panel, P.tab);
+    drawPin();
+    return P.el;
   }
 
-  function drawTile() {
+  function openPad({ focus = false } = {}) {
+    pad();
+    scratchState();
+    P.open = true;
+    P.el.dataset.open = 'true';
+    load(); // only if the list is more than a minute old: newer versions from elsewhere
+    readyScratch();
+    if (!P.ed) drawPad();
+    drawStatus();
+    if (focus) {
+      N.wantFocus = true;
+      scratchReady();
+      if (N.wantFocus) P.panel.focus(); // not ready yet: in the pad meanwhile, out of the tab behind
+    }
+    viewChanged();
+  }
+
+  function closePad() {
+    if (!P.open) return;
+    flush();
+    P.open = false;
+    N.wantFocus = false;
+    P.el.dataset.open = 'false';
+    if (P.el.contains(N.ctx.root.activeElement)) P.tab.focus();
+    if (P.ed) P.ed.destroy();
+    P.ed = null;
+    P.for = null;
+    P.body.replaceChildren();
+    viewChanged();
+  }
+
+  // The phone app's history counts the scratchpad as a step in.
+  function viewChanged() {
+    if (N.ctx && N.ctx.onViewChange) N.ctx.onViewChange(N.view || 'home');
+  }
+
+  function setPinned(on) {
+    P.pinned = on;
+    drawPin();
+    const prefs = N.ctx && N.ctx.prefs;
+    if (!prefs) return;
+    try { Promise.resolve(prefs.set('scratchPinned', on)).catch(() => {}); } catch (err) { /* not remembered */ }
+  }
+
+  function drawPin() {
+    if (!P.pin) return;
+    const label = P.pinned ? 'Unpin: open it only when asked' : `Pin: open it whenever ${ns.APP_NAME} opens`;
+    P.pin.title = label;
+    P.pin.setAttribute('aria-label', label);
+    P.pin.setAttribute('aria-pressed', String(!!P.pinned));
+    P.pin.replaceChildren(icon(P.pinned ? 'pinned' : 'pin', 20));
+  }
+
+  // Each time the board opens: the scratchpad opens with it if pinned, and
+  // is closed if not, as after a reload.
+  async function boardOpened({ focus = true } = {}) {
+    pad();
+    scratchState();
+    if (P.pinned === null) {
+      let on = false;
+      try { on = !!(await (N.ctx.prefs && N.ctx.prefs.get('scratchPinned'))); } catch (err) { /* not pinned */ }
+      if (P.pinned === null) P.pinned = on;
+      drawPin();
+    }
+    if (P.pinned) openPad({ focus });
+    else closePad();
+  }
+
+  function drawPad() {
     const s = N.scratch;
-    if (!T.el || !s) return;
-    if (T.ed) T.ed.destroy();
+    if (!P.open || !s) return;
+    if (P.ed) P.ed.destroy();
     const ed = ns.noteEditor.create({
       root: N.ctx.root,
       dialog: N.ctx.dialog, // a card opens in a box over the board
-      onChange: () => {
-        edited(s, { doc: ed.getDoc() });
-        if (s === N.current) els.edStale = true;
-      },
+      onChange: () => edited(s, { doc: ed.getDoc() }),
+      contents: { shown: N.contents, onToggle: saveContents },
       onPicture: (src, info) => pictureShown(s, src, info),
     });
-    T.ed = ed;
-    T.for = s;
-    T.stale = false;
+    P.ed = ed;
+    P.for = s;
     ed.setDoc(s.doc || fmt.emptyDoc());
     ed.setEditable(s.bodyState === 'ready',
       s.bodyState === 'loading' ? 'Loading…' : s.bodyState === 'error' ? `Couldn’t load the scratchpad: ${s.error}`
-        : 'Jot anything down. It saves as you type.');
-    T.body.replaceChildren(ed.linkbar, ed.tablebar, ed.boardbar, ed.element);
+        : `Jot anything down. It saves as you type, as a note in Gmail under “${notesStore.labelName()}”.`);
+    P.body.replaceChildren(ed.toolbar, ed.linkbar, ed.tablebar, ed.boardbar, h('div', { class: 'ne-main' }, ed.element, ed.outline));
     drawStatus();
   }
 
@@ -1834,7 +1907,7 @@
     clearTimeout(c.timer);
     await N.chain;
     N.current = null;
-    showScratch();
+    showNone();
     const note = c.note;
     // Its pictures go to Trash with it, and come back with it: those of
     // its saved version - and any put in for a save that never got
@@ -1905,21 +1978,25 @@
     drawStatus();
   }
 
-  // Typing goes straight into the scratchpad - or, with another note
-  // open, into that.
+  // Typing goes straight into the scratchpad, when it is open - or into
+  // the open note, or the search box.
   function focusDefault() {
-    const c = N.current;
-    if (c && c.scratch) {
+    if (P.open) {
       N.wantFocus = true;
       scratchReady();
-    } else if (c) focusField(c.bodyState === 'ready' && c.title ? 'note-body' : 'note-title');
+      return;
+    }
+    const c = N.current;
+    if (c) focusField(c.bodyState === 'ready' && c.title ? 'note-body' : 'note-title');
     else if (els.search) els.search.focus();
   }
 
   ns.notes = {
-    init, element, load, isStale, flush, handleKey, tick, focusDefault, closeNote, back, depth, scratchFound, scratchTile,
-    // A note other than the scratchpad.
-    isOpen: () => !!(N.current && !N.current.scratch),
+    init, element, load, isStale, flush, handleKey, tick, focusDefault, closeNote, back, depth, scratchFound,
+    pad, openPad, closePad, boardOpened,
+    padOpen: () => P.open,
+    // A note, open in the note's place.
+    isOpen: () => !!N.current,
     loadedAt: () => N.loadedAt,
     isLoading: () => !!N.loading,
   };

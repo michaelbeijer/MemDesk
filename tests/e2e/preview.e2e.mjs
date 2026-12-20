@@ -651,12 +651,15 @@ try {
     assert.equal(await np.locator('.tab[aria-selected="true"]').innerText(), 'Notes');
     assert.deepEqual(await noteTitles(), ['Ideas for the October newsletter', 'Shopping list', 'Launch checklist',
       'Kestrel glossary decisions', 'Rate schedule 2027 – draft']);
-    // Nothing else open: the scratchpad, pinned on top, with the cursor in it.
-    await np.locator('.note-editor.scratch .ne-body[contenteditable="true"]').waitFor();
-    assert.equal(await np.locator('[data-key="scratch-title"] .st-name').innerText(), 'Scratchpad');
+    // No note open yet: the note's place says how to open one, and the
+    // scratchpad waits closed at the bottom right, listed first too.
+    await np.locator('.ne-none').waitFor();
+    assert.equal(await np.locator('.pad-layer').getAttribute('data-open'), 'false');
+    assert.equal(await np.locator('[data-key="pad-tab"]').isVisible(), true);
+    assert.equal(await np.locator('.pad').isVisible(), false);
     assert.match(await np.locator('.note-item').first().innerText(), /^Scratchpad\s+Empty/);
-    await until(() => np.evaluate(() => document.querySelector('#gkb-board-host').shadowRoot.activeElement?.classList.contains('ne-body')),
-      'typing goes straight into it');
+    await until(() => np.evaluate(() => document.querySelector('#gkb-board-host').shadowRoot.activeElement?.dataset.key === 'notes-search'),
+      'the cursor in the search box');
     assert.match(await np.locator('.notes-foot').innerText(), /_Notes/);
     assert.ok(await np.locator('[data-key="settings"]').isHidden(), 'column settings hidden on the notes tab');
     await until(async () => (await live('kestrelglossary0001')).length === 1, 'older version of the Kestrel note trashed');
@@ -665,25 +668,76 @@ try {
     await np.screenshot({ path: join(SCREENS, 'notes-intro.png'), animations: 'disabled' });
   });
 
-  await r.step('the scratchpad: typed into, it saves as one note of its own; it comes back when nothing else is open', async () => {
+  await r.step('the scratchpad: floats over the page, saves as one note of its own; Esc puts it away; pinned, it opens with the board', async () => {
+    const pad = np.locator('.pad');
+    const padStatus = () => np.locator('.pad-status').innerText();
+    await np.locator('[data-key="pad-tab"]').click();
+    await pad.locator('.ne-body[contenteditable="true"]').waitFor();
+    assert.equal(await np.locator('[data-key="pad-tab"]').isVisible(), false, 'the bar gives way to it');
+    await until(() => np.evaluate(() => document.querySelector('#gkb-board-host').shadowRoot.activeElement?.closest('.pad') != null), 'the cursor in it');
+    // In the middle, with the page showing all round it.
+    const [box, view] = [await pad.boundingBox(), np.viewportSize()];
+    assert.ok(box.x >= 30 && box.y >= 30 && box.x + box.width <= view.width - 30 && box.y + box.height <= view.height - 30, 'edges showing');
+    assert.ok(Math.abs(box.x + box.width / 2 - view.width / 2) < 2, 'centred');
     await np.keyboard.type('Ring the printer about toner');
-    await until(async () => /^Saved/.test(await np.locator('.scratch-title .ne-status').innerText()), 'saved by itself', 10000);
+    await until(async () => /^Saved/.test(await padStatus()), 'saved by itself', 10000);
     const saved = (await gm('notesWithId', 'scratchpad000000')).filter(n => !n.labels.includes('TRASH'));
     assert.equal(saved.length, 1);
     assert.equal(saved[0].subject, 'Scratchpad');
     assert.equal(saved[0].text, 'Ring the printer about toner');
     assert.deepEqual(saved[0].labels, ['_Notes'], 'in no folder, not in the Inbox');
-    assert.match(await np.locator('.note-item').first().innerText(), /^Scratchpad[\s\S]*Ring the printer/, 'still pinned first');
-    for (const key of ['note-delete', 'note-folder', 'note-title']) assert.equal(await np.locator(`[data-key="${key}"]`).count(), 0, `no ${key}`);
-    // Another note, then back.
-    await np.locator('.note-item[data-note="n:rateschedule00000003"]').click();
-    await bodyReady(np, /Per-word rates/, 'the other note');
-    assert.equal(await np.locator('.note-editor.scratch').count(), 0);
-    await np.locator('.scratch-item').click();
-    await bodyReady(np, /Ring the printer about toner/, 'the scratchpad again');
-    assert.equal(await np.locator('.scratch-item').getAttribute('aria-current'), 'true');
+    assert.match(await np.locator('.note-item').first().innerText(), /^Scratchpad[\s\S]*Ring the printer/, 'still listed first');
+    for (const key of ['note-delete', 'note-folder', 'note-title']) assert.equal(await pad.locator(`[data-key="${key}"]`).count(), 0, `no ${key}`);
     await np.mouse.move(0, 0);
     await np.screenshot({ path: join(SCREENS, 'notes-scratchpad.png'), animations: 'disabled' });
+
+    // Esc puts it away, and only it: the board stays.
+    await np.keyboard.press('Escape');
+    assert.equal(await np.locator('.pad-layer').getAttribute('data-open'), 'false');
+    assert.equal(await np.locator('.overlay').isVisible(), true, 'the board still open');
+    assert.equal(await np.locator('.pad [data-key="note-body"]').count(), 0, 'no editor kept while closed');
+    // A click on the page round it does the same; the list's entry opens it.
+    await np.locator('.scratch-item').click();
+    await bodyReady(np, /Ring the printer about toner/, 'open again, from the list');
+    await np.locator('.pad-shade').click({ position: { x: 8, y: 8 } });
+    assert.equal(await np.locator('.pad-layer').getAttribute('data-open'), 'false', 'closed by the shade');
+
+    // A note opened: it is the one in the note's place next time.
+    await np.locator('.note-item[data-note="n:rateschedule00000003"]').click();
+    await bodyReady(np, /Per-word rates/, 'the other note');
+    await until(async () => (await np.evaluate(() => chrome.storage.local.get('pref:test@example.com:lastNote')))['pref:test@example.com:lastNote'] === 'n:rateschedule00000003', 'remembered');
+
+    // Pinned: it opens whenever the board does, ready to type into.
+    await np.locator('[data-key="pad-tab"]').click();
+    const pin = np.locator('[data-key="pad-pin"]');
+    assert.equal(await pin.getAttribute('aria-pressed'), 'false');
+    await pin.click();
+    assert.equal(await pin.getAttribute('aria-pressed'), 'true');
+    await until(async () => (await np.evaluate(() => chrome.storage.local.get('pref:test@example.com:scratchPinned')))['pref:test@example.com:scratchPinned'] === true, 'remembered');
+    await np.keyboard.press('Escape'); // the scratchpad
+    await np.keyboard.press('Escape'); // the board
+    await np.locator('.overlay').waitFor({ state: 'hidden' });
+    await np.locator('[data-action="toggle-board"]').click();
+    await np.locator('.pad .ne-body[contenteditable="true"]').waitFor();
+    await until(() => np.evaluate(() => document.querySelector('#gkb-board-host').shadowRoot.activeElement?.closest('.pad') != null), 'the cursor in it');
+    // Unpinned, it stays closed next time.
+    await pin.click();
+    assert.equal(await pin.getAttribute('aria-pressed'), 'false');
+    await np.keyboard.press('Escape');
+    await np.keyboard.press('Escape');
+    await np.locator('.overlay').waitFor({ state: 'hidden' });
+    await np.locator('[data-action="toggle-notes"]').click();
+    await bodyReady(np, /Per-word rates/, 'the note as it was');
+    assert.equal(await np.locator('.pad-layer').getAttribute('data-open'), 'false', 'unpinned: closed');
+  });
+
+  await r.step('the note open last opens again the next time, on this computer', async () => {
+    const p = await openPage();
+    await p.evaluate(() => chrome.storage.local.set({ 'pref:test@example.com:lastNote': 'n:launchchecklist0004' }));
+    await p.locator('[data-action="toggle-notes"]').click();
+    await until(async () => /Proofread the IFU/.test(await p.locator('[data-key="note-body"]').innerText().catch(() => '')), 'the launch checklist open');
+    assert.equal(await p.locator('.note-item[aria-current="true"]').getAttribute('data-note'), 'n:launchchecklist0004');
+    await p.context().close();
   });
 
   await r.step('editing a note saves a new version, formatted, and trashes the old one', async () => {
@@ -2071,15 +2125,7 @@ try {
     await fp.locator('[data-key="fold-list"]').click();
     await wide.click();
     assert.deepEqual((await pref()).sort(), ['folders', 'list']);
-    // The scratchpad has it too, and it says the same.
-    await fp.locator('[data-key="unfold-list"]').click();
-    await fp.locator('.note-item.scratch-item').click();
-    const wideScratch = fp.locator('.scratch-title [data-key="note-wide"]');
-    await wideScratch.waitFor();
-    assert.equal(await wideScratch.getAttribute('aria-pressed'), 'false', 'the list unfolded: not wide');
-    await wideScratch.click();
-    assert.deepEqual((await pref()).sort(), ['folders', 'list']);
-    await wideScratch.click();
+    await wide.click();
     assert.deepEqual(await pref(), []);
 
     // Remembered for next time: folded when the notes open.
@@ -2230,6 +2276,8 @@ try {
 
   await r.step('pictures: a click selects one; the handle and the buttons size it, Ctrl+Z takes that back; the arrows and Backspace reach it', async () => {
     const third = picBlocks().nth(2);
+    // In the middle of the note, clear of the Scratchpad's bar at the bottom right.
+    await third.evaluate(el => el.scrollIntoView({ block: 'center' }));
     await third.click();
     assert.equal(await third.evaluate(el => el.classList.contains('sel')), true);
     await pp.mouse.move(0, 0);
@@ -3642,7 +3690,6 @@ try {
     await p.setViewportSize({ width: 560, height: 900 });
     await until(async () => (await p.locator('.cal').getAttribute('data-narrow')) === 'true', 'narrow');
     assert.equal(await btn.isVisible(), false, 'narrow, it is the phone’s week');
-    assert.equal(await p.locator('.scratch-tile').count(), 0, 'with the small month as its eighth tile, not the scratchpad');
     const days = p.locator('.cal-week > .day:not(.mini-tile)');
     const [mon, tue] = await Promise.all([0, 1].map(i => days.nth(i).boundingBox()));
     assert.ok(tue.y > mon.y && Math.abs(tue.x - mon.x) < 2, 'Tuesday under Monday, as on a phone');
@@ -3655,82 +3702,41 @@ try {
     await q.context().close();
   });
 
-  await r.step('calendar: the scratchpad in the eighth space is the same note as in Notes, both ways; a redraw keeps the cursor', async () => {
+  await r.step('calendar: the scratchpad floats over it too, the same note as in Notes; the calendar’s keys stay out of it', async () => {
     const p = await openPage();
     const scratchLive = () => p.evaluate(() => window.__fakeGmail.notesWithId('scratchpad000000').filter(n => !n.labels.includes('TRASH')));
     await p.evaluate(() => chrome.storage.local.set({ 'pref:test@example.com:calendarWeekLayout': 'rows' }));
     await openCalendar(p);
-    const tile = p.locator('.cal-week > .scratch-tile');
-    const tileBody = tile.locator('.ne-body');
-    await tile.locator('.ne-body[contenteditable="true"]').waitFor();
-    assert.equal(await tile.locator('.dname').innerText(), 'Scratchpad');
-    const days = p.locator('.cal-week > .day[data-day]');
-    const [thu, sun, box] = await Promise.all([days.nth(3).boundingBox(), days.nth(6).boundingBox(), tile.boundingBox()]);
-    assert.ok(Math.abs(box.x - thu.x) < 2 && Math.abs(box.y - sun.y) < 2, 'under Thursday, beside Sunday');
-    assert.equal(await tile.locator('.ne-toolbar').count(), 0, 'no toolbar');
-
-    // Typed into, it saves by itself, as the scratchpad.
-    await tileBody.click();
-    await p.keyboard.type('Ring the dentist');
-    await until(async () => /^Saved/.test(await tile.locator('.ne-status').innerText()), 'saved by itself', 10000);
-    assert.deepEqual((await scratchLive()).map(n => [n.subject, n.text]), [['Scratchpad', 'Ring the dentist']]);
-
-    // The week redrawn mid-sentence: the cursor stays where it was.
-    await p.keyboard.type(' on Monday');
-    await p.evaluate(() => window.gkb.calendar.load({ force: true }));
-    await until(async () => !(await p.evaluate(() => window.gkb.calendar.isLoading())), 'redrawn');
-    await p.keyboard.type(' at 9');
-    assert.equal(await tileBody.innerText(), 'Ring the dentist on Monday at 9');
+    assert.equal(await p.locator('.cal-week > :not(.day)').count(), 0, 'the two rows hold the days alone');
+    await p.locator('[data-key="pad-tab"]').click();
+    const body = p.locator('.pad .ne-body');
+    await p.locator('.pad .ne-body[contenteditable="true"]').waitFor();
+    // Typed into: m, w, t and the like are letters here, not the calendar's keys.
+    await p.keyboard.type('Ring the dentist, maybe at 9');
+    assert.equal(await body.innerText(), 'Ring the dentist, maybe at 9');
+    assert.equal(await p.locator('.cal-month').count(), 0, 'still the week');
     await p.keyboard.press('Control+s');
-    await until(async () => (await scratchLive()).some(n => n.text.endsWith('at 9')), 'Ctrl+S saves at once', 2000);
-
-    // The same note in the Notes tab, and typed there, back in the tile.
-    await p.locator('[data-key="view:notes"]').click();
-    const notesBody = p.locator('.note-editor.scratch .ne-body');
-    await until(async () => (await notesBody.innerText()) === 'Ring the dentist on Monday at 9', 'in the notes');
-    await notesBody.click();
-    await p.keyboard.press('Control+End');
-    await p.keyboard.press('Enter');
-    await p.keyboard.type('Buy stamps');
-    await p.locator('[data-key="view:calendar"]').click();
-    await until(async () => /at 9\nBuy stamps$/.test(await tileBody.innerText()), 'in the tile');
-    // A save inserts the new version, then moves the old one to Trash.
-    await until(async () => {
-      const now = await scratchLive();
-      return now.length === 1 && now[0].text.endsWith('Buy stamps');
-    }, 'saved on leaving the tab, as one live version');
-
-    // With another note open in Notes, the tile still edits the scratchpad,
-    // and the other note stays open as it was.
-    await p.locator('[data-key="view:notes"]').click();
-    await p.locator('.note-item[data-note="n:rateschedule00000003"]').click();
-    await bodyReady(p, /Per-word rates/, 'the other note');
-    const rate = await p.evaluate(() => window.__fakeGmail.notesWithId('rateschedule00000003').filter(n => !n.labels.includes('TRASH')));
-    await p.locator('[data-key="view:calendar"]').click();
-    await tileBody.click();
-    await p.keyboard.press('Control+End');
-    await p.keyboard.type(' and the vet');
-    await p.keyboard.press('Control+s');
-    await until(async () => (await scratchLive()).some(n => n.text.endsWith('and the vet')), 'saved');
-    await p.locator('[data-key="view:notes"]').click();
-    await bodyReady(p, /Per-word rates/, 'the other note, still open');
-    assert.deepEqual(await p.evaluate(() => window.__fakeGmail.notesWithId('rateschedule00000003').filter(n => !n.labels.includes('TRASH'))), rate, 'untouched');
-    await p.locator('.scratch-item').click();
-    await bodyReady(p, /Buy stamps and the vet$/, 'the scratchpad, with the tile’s line');
-    await p.locator('[data-key="view:calendar"]').click();
-    await tileBody.waitFor();
+    await until(async () => (await scratchLive()).some(n => n.text === 'Ring the dentist, maybe at 9'), 'Ctrl+S saves at once', 3000);
     await p.mouse.move(0, 0);
     await p.screenshot({ path: join(SCREENS, 'preview-calendar-scratchpad.png'), animations: 'disabled' });
+    // Esc puts it away; the calendar's keys are its own again.
+    await p.keyboard.press('Escape');
+    assert.equal(await p.locator('.pad-layer').getAttribute('data-open'), 'false');
+    assert.equal(await p.locator('.overlay').isVisible(), true, 'the board still open');
+    // Open on another tab, it is the same note.
+    await p.locator('[data-key="view:notes"]').click();
+    await p.locator('[data-key="pad-tab"]').click();
+    await until(async () => (await body.innerText()) === 'Ring the dentist, maybe at 9', 'in the notes too');
     await p.context().close();
   });
 
-  await r.step('calendar: without Gmail connected, the tile says so, and the calendar stays', async () => {
+  await r.step('calendar: without Gmail connected, the scratchpad says so, and the calendar stays', async () => {
     const p = await openPage('state=auth_required');
-    await p.evaluate(() => chrome.storage.local.set({ 'pref:test@example.com:calendarWeekLayout': 'rows' }));
     await openCalendar(p);
-    const tile = p.locator('.cal-week > .scratch-tile');
-    await until(async () => /Couldn’t load the scratchpad/.test(await tile.locator('.ne-body').getAttribute('data-placeholder') || ''), 'the tile says why');
-    assert.equal(await tile.locator('.ne-body').getAttribute('contenteditable'), 'false');
+    await p.locator('[data-key="pad-tab"]').click();
+    const body = p.locator('.pad .ne-body');
+    await until(async () => /Couldn’t load the scratchpad/.test(await body.getAttribute('data-placeholder') || ''), 'it says why');
+    assert.equal(await body.getAttribute('contenteditable'), 'false');
     assert.equal(await p.locator('.panel').count(), 0, 'no Connect Gmail panel over the calendar');
     assert.ok((await weekText(p)).includes('Lumenra glossary delivery'));
     await p.context().close();

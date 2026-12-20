@@ -107,10 +107,18 @@ const host = '#gkb-app-host';
 const q = (page, sel) => page.locator(`${host} >> ${sel}`);
 const visible = (page, sel) => q(page, sel).first().isVisible();
 const settled = page => until(async () => (await page.evaluate(() => window.__calls || 0)) === 0, 'server calls settled', 8000);
-// The notes listed, the pinned scratchpad aside.
+// The notes listed, the Scratchpad's entry aside.
 const titles = page => q(page, '.note-item:not(.scratch-item) .ni-title').allInnerTexts();
 const view = page => page.evaluate(() => document.querySelector('#gkb-app-host').shadowRoot.querySelector('.notes').dataset.view);
-const scratchReady = page => q(page, '.note-editor.scratch .ne-body[contenteditable="true"]').waitFor();
+// The notes listed: the app has started.
+const ready = page => q(page, '.note-item:not(.scratch-item)').first().waitFor();
+// The Scratchpad opened, from its bar, and ready to type into.
+async function scratchReady(page) {
+  await q(page, '.pad-layer').waitFor({ state: 'attached' });
+  if ((await q(page, '.pad-layer').getAttribute('data-open')) !== 'true') await q(page, '[data-key="pad-tab"]').tap();
+  await q(page, '.pad .ne-body[contenteditable="true"]').waitFor();
+}
+const closePad = page => q(page, '[data-key="pad-close"]').tap();
 const SCRATCH = 'scratchpad000000';
 const live = (phone, noteId) => plain(phone.fake.box.notesWithId(noteId)).filter(n => !n.labels.includes('TRASH'));
 
@@ -123,22 +131,28 @@ async function pickFolder(p, title) {
 }
 const toggleText = async p => (await q(p, '[data-key="folders-toggle"]').innerText()).replace(/\s+/g, ' ').trim();
 
-await r.step('it opens on the scratchpad, under the search box, ready to type into - and no list', async () => {
-  await scratchReady(page);
+await r.step('it opens on every note, under the search box; the Scratchpad waits at the foot, and opens over them ready to type into', async () => {
+  await ready(page);
   assert.equal(await view(page), 'home');
   assert.equal(await visible(page, '[data-key="notes-search"]'), true);
   assert.equal(await visible(page, '[data-key="note-new"]'), true);
-  assert.equal(await q(page, '[data-key="scratch-title"] .st-name').innerText(), 'Scratchpad');
-  assert.equal(await visible(page, '.notes-items'), false, 'the notes stay out of the way');
+  assert.equal(await visible(page, '.notes-items'), true, 'every note');
+  assert.equal((await titles(page)).length, 5);
   assert.equal(await visible(page, '.folder-items'), false, 'the tree is folded away');
-  assert.equal(await visible(page, '[data-key="note-delete"]'), false, 'nothing to delete or move it with');
-  assert.equal(await visible(page, '[data-key="note-folder"]'), false);
+  assert.equal(await visible(page, '[data-key="pad-tab"]'), true, 'the Scratchpad’s bar');
+  assert.equal(await visible(page, '.pad'), false);
   await until(async () => (await toggleText(page)) === 'All notes 5', 'says where you are');
   await page.screenshot({ path: join(SCREENS, 'app-home.png'), animations: 'disabled' });
 
-  await q(page, '.ne-body').tap();
+  await scratchReady(page);
+  const box = await q(page, '.pad').boundingBox();
+  assert.ok(box.x >= 8 && box.y >= 8 && box.x + box.width <= 412 - 8 && box.y + box.height <= 860 - 8, 'nearly the whole screen, the edges showing');
+  assert.equal(await q(page, '.pad [data-key="note-delete"]').count(), 0, 'nothing to delete or move it with');
+  assert.equal(await q(page, '.pad [data-key="note-folder"]').count(), 0);
+  assert.deepEqual(await page.evaluate(() => window.__history), [{ depth: 1 }], 'a step in, for the back gesture');
+  await q(page, '.pad .ne-body').tap();
   await page.keyboard.type('Ring the garage about the tyres');
-  await until(async () => /^Saved/.test(await q(page, '.scratch-title .ne-status').innerText()), 'saved by itself', 10000);
+  await until(async () => /^Saved/.test(await q(page, '.pad-status').innerText()), 'saved by itself', 10000);
   await settled(page);
   const saved = live(phone, SCRATCH);
   assert.equal(saved.length, 1, 'one note, under the fixed id');
@@ -146,26 +160,34 @@ await r.step('it opens on the scratchpad, under the search box, ready to type in
   assert.equal(saved[0].subject, 'Scratchpad');
   assert.deepEqual(saved[0].labels, ['_Notes'], 'in no folder, and not in the Inbox');
   await until(async () => (await toggleText(page)) === 'All notes 6', 'counted');
-  assert.deepEqual(await page.evaluate(() => window.__history), [], 'nothing on the history yet');
+  await page.screenshot({ path: join(SCREENS, 'app-scratchpad.png'), animations: 'disabled' });
+  // The back gesture puts it away.
+  await page.evaluate(() => window.__historyHandler({ state: {} }));
+  await until(async () => !(await visible(page, '.pad')), 'put away');
+  assert.equal(await view(page), 'home');
+  await page.evaluate(() => { window.__history = []; }); // a clean record for the next step
 });
 
-await r.step('the list: a folder - "All notes" too - shows it, with the scratchpad pinned on top', async () => {
+await r.step('the list: a folder - "All notes" too - shows it, with the Scratchpad first', async () => {
   await pickFolder(page, 'All notes');
   assert.equal(await view(page), 'list');
   assert.equal(await visible(page, '.note-editor'), false, 'one pane at a time');
   assert.equal((await titles(page)).length, 5);
   assert.equal((await titles(page))[0], 'Ideas for the October newsletter');
-  assert.match(await q(page, '.note-item').first().innerText(), /^Scratchpad[\s\S]*Ring the garage/, 'pinned first');
+  assert.match(await q(page, '.note-item').first().innerText(), /^Scratchpad[\s\S]*Ring the garage/, 'listed first');
   assert.deepEqual(await page.evaluate(() => window.__history), [{ depth: 1 }], 'on the history, for the back gesture');
   await page.screenshot({ path: join(SCREENS, 'app-list.png'), animations: 'disabled' });
-  // The back gesture: to the scratchpad.
+  // The back gesture: to every note.
   await page.evaluate(() => window.__historyHandler({ state: {} }));
   await until(async () => (await view(page)) === 'home', 'home again');
-  // And tapping the pinned scratchpad does the same.
+  // The Scratchpad's entry opens it over the list; Back puts it away again.
   await pickFolder(page, 'All notes');
   await q(page, '.scratch-item').tap();
-  assert.equal(await view(page), 'home');
-  await pickFolder(page, 'All notes');
+  await scratchReady(page);
+  assert.equal(await view(page), 'list', 'the list still under it');
+  await page.evaluate(() => window.__historyHandler({ state: { depth: 1 } }));
+  await until(async () => !(await visible(page, '.pad')), 'put away');
+  assert.equal(await view(page), 'list');
 });
 
 await r.step('the folder tree: nested as on a computer, with counts and a ⋯ menu; picking one folds it away', async () => {
@@ -202,7 +224,7 @@ await r.step('a folder with subfolders folds them away with its arrow, and the p
 
   // Opened again later: still folded.
   await page.reload();
-  await scratchReady(page);
+  await ready(page);
   await q(page, '[data-key="folders-toggle"]').tap();
   assert.deepEqual(await q(page, '.folder-row .folder-title').allInnerTexts(), ['All notes', 'Empty', 'Personal', 'Work'], 'remembered');
   assert.equal(await twisty(page).getAttribute('aria-expanded'), 'false');
@@ -259,7 +281,7 @@ await r.step('no Contents on a phone: no room beside the text for the headings',
 
 await r.step('a long note opened from the list stops at the foot of the screen, and a finger scrolls it', async () => {
   const d = await openApp();
-  await scratchReady(d.page);
+  await ready(d.page);
   await q(d.page, '[data-key="folders-toggle"]').tap();
   await q(d.page, '[data-key="folder:all"]').tap();
   await q(d.page, '.note-item').filter({ hasText: 'Launch checklist' }).tap();
@@ -341,24 +363,25 @@ await r.step('a new note in the folder being looked at', async () => {
   assert.deepEqual(await titles(page), ['Written on the train', 'Ideas for the October newsletter']);
 });
 
-await r.step('a note opened from the scratchpad goes back to it; another phone finds the same scratchpad', async () => {
+await r.step('a note opened from every note goes back to them; another phone finds the same Scratchpad', async () => {
   await page.evaluate(() => window.__historyHandler({ state: {} }));
   await until(async () => (await view(page)) === 'home', 'home');
   assert.equal(await q(page, '[data-key="notes-search"]').inputValue(), '', 'the search cleared');
   await q(page, '[data-key="note-new"]').tap();
   assert.equal(await view(page), 'note');
   await page.evaluate(() => window.__historyHandler({ state: {} }));
-  await until(async () => (await view(page)) === 'home', 'straight back to the scratchpad');
+  await until(async () => (await view(page)) === 'home', 'straight back to every note');
   await scratchReady(page);
-  assert.match(await q(page, '.note-editor.scratch .ne-body').innerText(), /Ring the garage/);
+  assert.match(await q(page, '.pad .ne-body').innerText(), /Ring the garage/);
+  await closePad(page);
 
   const other = await openApp({ phone });
   await scratchReady(other.page);
-  assert.match(await q(other.page, '.ne-body').innerText(), /Ring the garage about the tyres/, 'the same note');
-  await q(other.page, '.ne-body').tap();
+  assert.match(await q(other.page, '.pad .ne-body').innerText(), /Ring the garage about the tyres/, 'the same note');
+  await q(other.page, '.pad .ne-body').tap();
   await other.page.keyboard.press('End');
   await other.page.keyboard.type(', and the MOT');
-  await until(async () => /^Saved/.test(await q(other.page, '.scratch-title .ne-status').innerText()), 'saved', 10000);
+  await until(async () => /^Saved/.test(await q(other.page, '.pad-status').innerText()), 'saved', 10000);
   await settled(other.page);
   assert.equal(live(phone, SCRATCH).length, 1, 'still one scratchpad, its old version in Trash');
   assert.equal(live(phone, SCRATCH)[0].text, 'Ring the garage about the tyres, and the MOT');
@@ -382,7 +405,7 @@ await r.step('switching away from the app saves at once', async () => {
 
 await r.step('a table on the phone: from the toolbar, filled cell by cell with Tab, sideways when wide, saved as a table', async () => {
   const t = await openApp();
-  await scratchReady(t.page);
+  await ready(t.page);
   await q(t.page, '[data-key="note-new"]').tap();
   await q(t.page, '[data-key="note-title"]').fill('Quote for Ingrid');
   await q(t.page, '[data-key="note-title"]').press('Enter');
@@ -409,7 +432,7 @@ await r.step('a table on the phone: from the toolbar, filled cell by cell with T
 
 await r.step('a board on the phone: from the toolbar, cards typed in, one dragged to Done with a finger, saved as columns', async () => {
   const t = await openApp();
-  await scratchReady(t.page);
+  await ready(t.page);
   await q(t.page, '[data-key="note-new"]').tap();
   await q(t.page, '[data-key="note-title"]').fill('Jobs this week');
   await q(t.page, '[data-key="note-title"]').press('Enter');
@@ -460,7 +483,7 @@ await r.step('pictures on the phone: read through the script; one picked from th
   const box = t.phone.fake.box;
   const pics = () => plain(box.pictures());
   const blocks = () => q(t.page, '.ne-body .blk[data-type="picture"]').evaluateAll(els => els.map(e => [e.dataset.src, e.dataset.state]));
-  await scratchReady(t.page);
+  await ready(t.page);
   await pickFolder(t.page, 'All notes');
   await q(t.page, '.note-item').filter({ hasText: 'Trade fair stand' }).tap();
   await until(async () => (await blocks()).length === 2 && (await blocks()).every(b => b[1] === 'ready'), 'both shown', 10000);
@@ -533,8 +556,8 @@ async function visit(ctx, { hold = false, saves = true, fake = phone.fake, refus
   return { page: p, release, calls };
 }
 const phoneContext = () => browser.newContext({ viewport: { width: 412, height: 860 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true });
-const scratchText = p => q(p, '.note-editor.scratch .ne-body').innerText();
-const savedScratch = p => until(async () => /^Saved/.test(await q(p, '.scratch-title .ne-status').innerText()), 'saved', 10000);
+const scratchText = p => q(p, '.pad .ne-body').innerText();
+const savedScratch = p => until(async () => /^Saved/.test(await q(p, '.pad-status').innerText()), 'saved', 10000);
 const keep = await phoneContext();
 
 await r.step('a first visit asks the script once, not four times, before the scratchpad can be typed in', async () => {
@@ -558,6 +581,7 @@ await r.step('the next visit opens on the phone’s copy at once, typing and all
   await settled(v.page);
   assert.equal(v.calls.includes('appBody'), false, 'still current: the text did not have to come again');
   // The timings are under Advanced in the logo's menu, not shown to everyone.
+  await closePad(v.page);
   await q(v.page, '[data-key="about"]').tap();
   assert.match(await q(v.page, '.menu').innerText(), /MemDesk \d+\.\d+\.\d+[\s\S]*memdesk\.app[\s\S]*Privacy[\s\S]*Advanced: startup timings/);
   assert.equal(await q(v.page, '.toast').count(), 0, 'nothing shown yet');
@@ -648,7 +672,7 @@ await r.step('a board changed on two phones at once - a card moved on one, a car
       ...[...c.querySelectorAll('[data-gkb-card]')].map(x => x.innerText.replace(/\n$/, ''))])));
   const saved = (p, what) => until(async () => /^Saved/.test(await q(p, '.ne-status').first().innerText()), what, 10000);
   const a = await openApp({ phone });
-  await scratchReady(a.page);
+  await ready(a.page);
   await q(a.page, '[data-key="note-new"]').tap();
   await q(a.page, '[data-key="note-title"]').fill('Board on two phones');
   await q(a.page, '[data-key="note-title"]').press('Enter');
@@ -662,7 +686,7 @@ await r.step('a board changed on two phones at once - a card moved on one, a car
   await settled(a.page);
   // B opens it as it is now.
   const b = await openApp({ phone });
-  await scratchReady(b.page);
+  await ready(b.page);
   await pickFolder(b.page, 'All notes');
   await q(b.page, '.note-item').filter({ hasText: 'Board on two phones' }).tap();
   await q(b.page, '.ne-body [data-gkb-card]').first().waitFor();
@@ -694,7 +718,7 @@ await r.step('favourites on a phone: a note starred on one phone is at the top o
     return l.length === 1 ? JSON.parse(l[0].text.slice(l[0].text.indexOf('{'))).items : null;
   };
   const a = await openApp({ phone });
-  await scratchReady(a.page);
+  await ready(a.page);
   await pickFolder(a.page, 'All notes');
   await q(a.page, '.note-item').filter({ hasText: 'Launch checklist' }).tap();
   const star = q(a.page, '[data-key="note-favourite"]');
@@ -705,7 +729,7 @@ await r.step('favourites on a phone: a note starred on one phone is at the top o
   await until(() => (kept() || []).length === 1, 'kept in Gmail', 10000);
 
   const b = await openApp({ phone });
-  await scratchReady(b.page);
+  await ready(b.page);
   await q(b.page, '[data-key="folders-toggle"]').tap();
   await until(async () => JSON.stringify(await q(b.page, '.fav-row .folder-title').allInnerTexts()) === '["Launch checklist"]', 'on the other phone');
   await b.page.screenshot({ path: join(SCREENS, 'app-favourites.png'), animations: 'disabled' });
@@ -725,7 +749,7 @@ const cardTitles = (p, title) => column(p, title).locator('.card .subject').allI
 const boardLabels = id => plain(phone.fake.box.threadLabelNames(id)).filter(n => n.startsWith('_Board'));
 
 await r.step('the board tab: the _Board labels as columns, one to a screen, swiped sideways', async () => {
-  // A note has the whole screen, tabs and all: back to the Scratchpad first.
+  // A note has the whole screen, tabs and all: back to every note first.
   await page.evaluate(() => window.__historyHandler({ state: {} }));
   await until(async () => (await view(page)) === 'home', 'home');
   await q(page, '[data-key="view:board"]').tap();
@@ -774,7 +798,7 @@ await r.step('a card’s own title is kept by the script, for every phone and co
   assert.deepEqual(JSON.parse(phone.fake.userProperties.get(`gkb.card:test@example.com:${id}`)).title, 'Call Hendrik about the .tbx');
 
   const other = await openApp({ phone });
-  await scratchReady(other.page);
+  await ready(other.page);
   await q(other.page, '[data-key="view:board"]').tap();
   await until(async () => (await cardTitles(other.page, 'Waiting')).includes('Call Hendrik about the .tbx'), 'on the other phone too');
   await other.page.context().close();
@@ -791,7 +815,7 @@ await r.step('the columns are Gmail’s layout, as in the extension: a column ma
     { id: 'inv', title: 'To invoice', label: '_Board/To invoice', archiveOnDrop: false, chime: false },
     { id: 'done', title: 'Finished', label: '_Board/Done', archiveOnDrop: true, chime: true },
   ], []);
-  await scratchReady(pg);
+  await ready(pg);
   await q(pg, '[data-key="view:board"]').tap();
   const heads = () => q(pg, '.col-head .col-title').allInnerTexts();
   await until(async () => JSON.stringify(await heads()) === JSON.stringify(['To do', 'Doing', 'To invoice', 'Finished']), 'Gmail’s columns, not the labels’', 8000);
@@ -821,7 +845,7 @@ await r.step('tapping a card opens the conversation in Gmail; the app remembers 
     phone,
     userAgent: 'Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/129.0.0.0 Mobile Safari/537.36',
   });
-  await scratchReady(android.page);
+  await ready(android.page);
   await q(android.page, '[data-key="view:board"]').tap();
   await q(android.page, `[data-key="card:${id}"]`).waitFor();
   await android.page.evaluate(() => { window.__opened = []; window.open = url => { window.__opened.push(url); return null; }; });
@@ -834,7 +858,7 @@ await r.step('tapping a card opens the conversation in Gmail; the app remembers 
   await q(page, '.card .subject').first().waitFor();
   assert.equal(await q(page, '[data-key="view:board"]').getAttribute('aria-selected'), 'true');
   await q(page, '[data-key="view:notes"]').tap();
-  await scratchReady(page);
+  await ready(page);
 });
 
 await r.step('the board opens on the phone’s copy at once, and Gmail catches it up behind it in three calls, not five', async () => {
@@ -845,7 +869,7 @@ await r.step('the board opens on the phone’s copy at once, and Gmail catches i
   // The first time there is nothing to show until Gmail has answered: the
   // labels, read once, the layout, the columns' lists, and their cards.
   const first = await visit(ctx, { fake: own.fake });
-  await scratchReady(first.page);
+  await ready(first.page);
   await settled(first.page);
   await q(first.page, '[data-key="view:board"]').tap();
   await q(first.page, '.card .subject').first().waitFor();
@@ -890,7 +914,7 @@ await r.step('the board’s copy is used only by its own account and version; wi
   const own = new Phone();
   const ctx = await phoneContext();
   const first = await visit(ctx, { fake: own.fake });
-  await scratchReady(first.page);
+  await ready(first.page);
   await q(first.page, '[data-key="view:board"]').tap();
   await q(first.page, '.card .subject').first().waitFor();
   await settled(first.page);
@@ -934,7 +958,7 @@ await r.step('a board of more than 200 cards: every one shows, read from the scr
   }
   const ctx = await phoneContext();
   const v = await visit(ctx, { fake: own.fake });
-  await scratchReady(v.page);
+  await ready(v.page);
   await settled(v.page);
   await q(v.page, '[data-key="view:board"]').tap();
   await q(v.page, '.card .subject').first().waitFor();
@@ -1012,7 +1036,7 @@ await r.step('a chip hides a calendar, the phone remembers it; a swipe goes to t
   await q(page, '.src').filter({ hasText: 'Family' }).tap();
   await until(async () => (await weekText(page)).includes('Pub quiz'), 'Family back');
   await q(page, '[data-key="view:notes"]').tap();
-  await scratchReady(page);
+  await ready(page);
 });
 
 await r.step('the days can run across, then down, instead; the phone remembers', async () => {
@@ -1032,14 +1056,14 @@ await r.step('the days can run across, then down, instead; the phone remembers',
   assert.equal(await page.evaluate(() => JSON.parse(localStorage.getItem('supermail.calendarOrder'))), 'across');
   await page.screenshot({ path: join(SCREENS, 'app-calendar-across.png'), animations: 'disabled' });
   await page.reload();
-  await scratchReady(page).catch(() => {});
+  await ready(page).catch(() => {});
   await q(page, '[data-key="view:calendar"]').tap();
   await q(page, '.cal .ev').first().waitFor();
   assert.equal(await q(page, '.cal').getAttribute('data-order'), 'across', 'kept after a reload');
   await q(page, '[data-key="cal-order"]').tap();
   await until(async () => (await q(page, '.cal').getAttribute('data-order')) === 'down', 'down again');
   await q(page, '[data-key="view:notes"]').tap();
-  await scratchReady(page);
+  await ready(page);
 });
 
 await r.step('the month: a grid of days with what is on them; a swipe for the next; a tap on a day opens its week; remembered', async () => {
@@ -1062,7 +1086,7 @@ await r.step('the month: a grid of days with what is on them; a swipe for the ne
   await swipe(page, 160);
   await until(async () => (await calTitle(page)) === title, 'and back');
   await page.reload();
-  await scratchReady(page).catch(() => {});
+  await ready(page).catch(() => {});
   await q(page, '[data-key="view:calendar"]').tap();
   await q(page, '.phone-month').waitFor();
   const today = q(page, '.phone-month .mcell.today');
@@ -1070,12 +1094,12 @@ await r.step('the month: a grid of days with what is on them; a swipe for the ne
   await q(page, '.cal-week .day.today').waitFor();
   assert.equal(await page.evaluate(() => JSON.parse(localStorage.getItem('supermail.calendarPhoneView'))), 'week');
   await q(page, '[data-key="view:notes"]').tap();
-  await scratchReady(page);
+  await ready(page);
 });
 
 await r.step('not allowed yet: one line, an Allow button to Google’s page, and the week once it is allowed', async () => {
   const d = await openApp();
-  await scratchReady(d.page);
+  await ready(d.page);
   d.phone.fake.denied.add('https://www.googleapis.com/auth/calendar.readonly');
   d.phone.fake.denied.add('https://www.googleapis.com/auth/tasks');
   await d.page.context().route('https://script.google.com/**', route => route.fulfill({ status: 200, contentType: 'text/html', body: '<p>Allowed</p>' }));
@@ -1097,7 +1121,7 @@ await r.step('not allowed yet: one line, an Allow button to Google’s page, and
 
 await r.step('on the phone, too: a task’s box ticks it off and an event is changed, through the script', async () => {
   const d = await openApp();
-  await scratchReady(d.page);
+  await ready(d.page);
   await q(d.page, '[data-key="view:calendar"]').tap();
   await q(d.page, '.cal .ev').first().waitFor();
   const fake = d.phone.fake.calendar;
@@ -1120,7 +1144,7 @@ await r.step('on the phone, too: a task’s box ticks it off and an event is cha
 await r.step('nothing on the page but the app once it has started; a broken history does not stop it', async () => {
   assert.equal(await page.locator('#boot').count(), 0, 'the loading line is gone');
   const b = await openApp({ brokenHistory: true });
-  await scratchReady(b.page);
+  await ready(b.page);
   await pickFolder(b.page, 'All notes');
   await q(b.page, '.note-item').filter({ hasText: 'Launch checklist' }).tap();
   await q(b.page, '.ne-body .blk').first().waitFor();
@@ -1131,7 +1155,7 @@ await r.step('nothing on the page but the app once it has started; a broken hist
 
 await r.step('delivered the rough way Apps Script may deliver it, it still starts and works', async () => {
   const rough = await openApp({ file: ROUGH });
-  await scratchReady(rough.page);
+  await ready(rough.page);
   await pickFolder(rough.page, 'All notes');
   assert.equal((await titles(rough.page)).length, 5);
   await q(rough.page, '.note-item').filter({ hasText: 'Launch checklist' }).tap();
@@ -1163,7 +1187,7 @@ await r.step('a part that fails to load is named on the page', async () => {
 
 await r.step('dark mode', async () => {
   const dark = await openApp({ colorScheme: 'dark' });
-  await scratchReady(dark.page);
+  await ready(dark.page);
   await dark.page.screenshot({ path: join(SCREENS, 'app-home-dark.png'), animations: 'disabled' });
   await pickFolder(dark.page, 'All notes');
   await q(dark.page, '.note-item').filter({ hasText: 'Launch checklist' }).tap();
@@ -1174,7 +1198,7 @@ await r.step('dark mode', async () => {
 
 await r.step('the licence: free in preview; on sale, the trial in the logo’s menu; once it is over, the licence screen, until a key', async () => {
   const d = await openApp();
-  await scratchReady(d.page);
+  await ready(d.page);
   const menuText = async () => {
     await q(d.page, '[data-key="about"]').tap();
     const text = await q(d.page, '.menu').innerText();
@@ -1185,7 +1209,7 @@ await r.step('the licence: free in preview; on sale, the trial in the logo’s m
 
   d.phone.addon.gkb.LICENCE_STORE_ID = d.phone.fake.lemon.STORE;
   await d.page.reload();
-  await scratchReady(d.page);
+  await ready(d.page);
   await until(async () => /Licence: trial, 14 days left/.test(await menuText()), 'the trial, in the menu');
   assert.equal(await visible(d.page, '.licence-chip'), false, 'no room in the phone’s bar: the menu says it');
 
@@ -1194,11 +1218,11 @@ await r.step('the licence: free in preview; on sale, the trial in the logo’s m
   await d.page.reload();
   await q(d.page, '.licence-panel').waitFor();
   assert.match(await q(d.page, '.licence-panel').innerText(), /Your free trial has ended/);
-  assert.equal(await visible(d.page, '.note-editor.scratch'), false, 'not the Scratchpad');
+  assert.equal(await visible(d.page, '[data-key="pad-tab"]'), false, 'not the Scratchpad');
   await d.page.screenshot({ path: join(SCREENS, 'app-licence-ended.png'), animations: 'disabled' });
   await q(d.page, '[data-key="licence-key"]').fill('MD-GOOD-0001');
   await q(d.page, '[data-key="licence-enter"]').tap();
-  await scratchReady(d.page);
+  await ready(d.page);
   const asked = d.phone.log.filter(l => l.service === 'lemon');
   assert.deepEqual(asked.map(l => l.path), ['validate', 'activate']);
   assert.match(asked[1].body.instance_name, /phone app/);

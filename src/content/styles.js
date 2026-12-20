@@ -1026,18 +1026,83 @@ mark { background: var(--mark); color: inherit; border-radius: 2px; padding: 0 1
   outline: none;
   counter-reset: ol0 ol1 ol2 ol3;
 }
+/* Room at the foot of a note, so its last lines scroll clear of the
+   Scratchpad's bar at the bottom right. */
+.note-editor .ne-body { padding-bottom: 76px; }
 .ne-title::placeholder { color: var(--fg-3); }
-/* The scratchpad: its own colour, a fixed name, and pinned in the list. */
-.note-editor.scratch { background: var(--scratch); box-shadow: inset 0 0 0 1px var(--scratch-edge), var(--shadow-1); }
-.note-editor.scratch .ne-toolbar { background: color-mix(in srgb, var(--scratch-edge) 45%, transparent); }
-.note-editor.scratch .ne-bar:empty { display: none; }
-.scratch-title { display: flex; align-items: center; gap: 10px; margin: 0; padding-top: 18px; font-weight: 400; }
-.scratch-title .st-name { flex: 1; min-width: 0; }
-.scratch-title .ne-status { font-size: 12px; }
-.scratch-title .icon { color: var(--scratch-ink); }
+/* The scratchpad's entry in the list: its own colour. */
+.ne-none {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  padding: 24px;
+  color: var(--fg-3);
+  text-align: center;
+}
+.ne-none p { margin: 0; font-size: 15px; }
+
+/* ── The scratchpad's pad ──
+   Over every tab: open, in the middle with the page showing round its
+   edges, over a shade that closes it; closed, a small bar at the bottom
+   right. The layer itself takes no clicks, so the page behind the bar
+   still does. */
+.pad-layer { position: absolute; inset: 0; z-index: 4; pointer-events: none; }
+.pad-layer[hidden] { display: none; }
+.pad-shade, .pad { display: none; pointer-events: auto; }
+.pad-layer[data-open="true"] .pad-shade { display: block; position: absolute; inset: 0; background: var(--scrim); }
+.pad-layer[data-open="true"] .pad { display: flex; }
+.pad-layer[data-open="true"] .pad-tab { display: none; }
+.pad {
+  position: absolute;
+  inset: 40px max(40px, calc((100% - 1100px) / 2));
+  flex-direction: column;
+  min-height: 0;
+  border-radius: 20px;
+  background: var(--scratch);
+  color: var(--fg);
+  box-shadow: inset 0 0 0 1px var(--scratch-edge), var(--shadow-3);
+  container: note-editor / inline-size;
+  outline: none;
+}
+.pad-head { display: flex; align-items: center; gap: 10px; padding: 14px 14px 8px 26px; flex: none; }
+.pad-head > .icon { flex: none; color: var(--scratch-ink); }
+.pad-name { margin: 0; font-size: 22px; font-weight: 400; }
+.pad-status { min-width: 0; font-size: 12px; color: var(--fg-3); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.pad-status.error { color: var(--danger); }
+.pad-pin[aria-pressed="true"] { color: var(--scratch-ink); background: color-mix(in srgb, var(--scratch-edge) 60%, transparent); }
+.pad-body { flex: 1; min-height: 0; display: flex; flex-direction: column; padding-bottom: 8px; }
+.pad .ne-toolbar { background: color-mix(in srgb, var(--scratch-edge) 45%, transparent); }
+.pad-tab {
+  position: absolute;
+  right: 24px;
+  bottom: 20px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  height: 44px;
+  padding: 0 18px 0 14px;
+  border: 0;
+  border-radius: 22px;
+  background: var(--scratch);
+  color: var(--fg);
+  box-shadow: inset 0 0 0 1px var(--scratch-edge), var(--shadow-2);
+  font: inherit;
+  font-weight: 500;
+  cursor: pointer;
+  pointer-events: auto;
+}
+.pad-tab .icon { color: var(--scratch-ink); }
+.pad-tab:hover { background: color-mix(in srgb, var(--scratch) 85%, var(--scratch-edge)); }
+@media (max-width: 760px) {
+  .pad { inset: 12px; border-radius: 18px; }
+  .pad-head { padding: 10px 8px 6px 18px; }
+  .pad-tab { right: 16px; bottom: 16px; }
+}
 .scratch-item { margin-bottom: 4px; background: var(--scratch); box-shadow: inset 0 0 0 1px var(--scratch-edge); }
 .scratch-item:hover { background: color-mix(in srgb, var(--scratch) 85%, var(--scratch-edge)); }
-.scratch-item[aria-current="true"] { background: var(--scratch); box-shadow: inset 0 0 0 2px var(--scratch-edge), var(--shadow-1); }
 .scratch-item .ni-title { display: flex; align-items: center; gap: 6px; font-weight: 500; }
 .scratch-item .ni-title .icon { flex: none; color: var(--scratch-ink); }
 .ne-title:focus-visible { outline: none; }
@@ -1718,15 +1783,6 @@ mark { background: var(--mark); color: inherit; border-radius: 2px; padding: 0 1
 .day-head .dnum { font-weight: 500; }
 /* The scratchpad in the week's eighth space: its colour from the notes,
    and a smaller editor that scrolls inside the tile. */
-.scratch-tile { background: var(--scratch); border-color: var(--scratch-edge); }
-.scratch-tile .day-head .icon { flex: none; color: var(--scratch-ink); }
-.scratch-tile .day-head .dname { color: var(--fg); font-weight: 500; }
-.scratch-tile .day-head .ne-status { margin-left: auto; }
-.scratch-tile-body { flex: 1; min-height: 0; display: flex; flex-direction: column; }
-.scratch-tile .ne-body { padding: 2px 4px 8px; font-size: 13.5px; line-height: 1.5; }
-.scratch-tile .ne-body[data-empty="1"]::before { top: 2px; left: 4px; }
-.scratch-tile .ne-linkbar, .scratch-tile .ne-tablebar, .scratch-tile .ne-boardbar { margin: 0 0 6px; }
-.scratch-tile .ne-linkbar .text-input { min-width: 0; }
 .sunday .day-head, .sunday .day-head .dname, .mcell.sunday:not(.today) .mday, .aday.sunday .aday-date { color: var(--c-red); }
 
 /* The week by the hour: one grid that scrolls, the days' heads and their
