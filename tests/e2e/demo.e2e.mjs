@@ -48,7 +48,12 @@ async function phone(path = '/demo/phone/', { viewport = { width: 1440, height: 
 const app = page => page.frameLocator('.phone iframe');
 const inApp = (page, sel) => app(page).locator(`#gkb-app-host >> ${sel}`);
 const appFrame = page => page.frames().find(f => f.url().endsWith('/demo/phone/app.html'));
-const scratch = page => inApp(page, '.note-editor.scratch .ne-body[contenteditable="true"]');
+const scratch = page => inApp(page, '.pad .ne-body[contenteditable="true"]');
+// The Scratchpad opened from its bar at the foot of the screen.
+async function openScratch(page) {
+  await inApp(page, '[data-key="pad-tab"]').click();
+  await scratch(page).waitFor();
+}
 
 try {
   await r.step('on a computer: MemDesk opens on the board, in a made-up Gmail, below the demo’s bar', async () => {
@@ -78,7 +83,7 @@ try {
     await p.locator('.note-item').first().waitFor();
     await p.locator('.tab', { hasText: 'Calendar' }).click();
     await p.locator('.cal .ev').first().waitFor();
-    assert.equal(await p.locator('.cal').getAttribute('data-layout'), 'rows', 'the week as two rows, with the Scratchpad');
+    assert.equal(await p.locator('.cal').getAttribute('data-layout'), 'rows', 'the week as two rows');
     assert.equal(await p.locator('.cal-week.hours').count(), 0, 'not by the hour, as Google Calendar has it');
     await p.screenshot({ path: join(SCREENS, 'demo-week.png'), animations: 'disabled' });
     await p.locator('[data-key="cal-layout"]').click();
@@ -120,7 +125,7 @@ try {
   await r.step('on a phone, /demo/ is the phone app’s demo - unless the computer’s was asked for', async () => {
     const p = await phone('/demo/', { viewport: { width: 390, height: 800 }, mobile: true });
     await p.waitForURL(/\/demo\/phone\/$/);
-    await scratch(p).waitFor();
+    await inApp(p, '.note-item').first().waitFor();
     // Full screen, under a bar of one line.
     const frame = await p.locator('.phone iframe').boundingBox();
     const bar = await p.locator('.demobar').boundingBox();
@@ -135,7 +140,7 @@ try {
 
   await r.step('the phone demo: the real app, its script beside it in the page, the Scratchpad saved, the board and the week', async () => {
     const p = await phone();
-    await scratch(p).waitFor();
+    await openScratch(p);
     assert.equal(await p.locator('.demo-switch a[aria-current="page"]').innerText(), 'Phone');
     assert.match(await p.locator('.side').innerText(), /The phone app/);
     // The script is Code.gs itself, in a hidden frame of the app's page.
@@ -147,8 +152,9 @@ try {
     await scratch(p).click();
     await p.keyboard.press('Control+End');
     await p.keyboard.type(' Ring the garage');
-    await until(async () => /^Saved/.test(await inApp(p, '.scratch-title .ne-status').innerText()), 'saved, through the script', 10000);
+    await until(async () => /^Saved/.test(await inApp(p, '.pad-status').innerText()), 'saved, through the script', 10000);
     await p.screenshot({ path: join(SCREENS, 'demo-phone.png'), animations: 'disabled' });
+    await inApp(p, '[data-key="pad-close"]').click();
 
     await inApp(p, '[data-key="view:board"]').click();
     await inApp(p, '.card .subject').first().waitFor();
@@ -162,7 +168,7 @@ try {
 
     // A reload starts afresh: nothing typed is kept.
     await p.reload();
-    await scratch(p).waitFor();
+    await openScratch(p);
     await p.waitForTimeout(500);
     assert.doesNotMatch(await scratch(p).innerText(), /Ring the garage/);
     await p.context().close();

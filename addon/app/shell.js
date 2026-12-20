@@ -57,16 +57,9 @@
 
   .notes { flex-direction: column; gap: 0; padding: 0; }
   .notes[data-view="note"] .notes-folders, .notes[data-view="note"] .notes-list { display: none; }
-  .notes[data-view="list"] .note-editor { display: none; }
-
-  /* Home: the search box, and the scratchpad filling the rest. */
-  .notes[data-view="home"] .notes-list { flex: none; }
-  .notes[data-view="home"] .notes-scope, .notes[data-view="home"] .notes-items, .notes[data-view="home"] .notes-foot { display: none; }
-  .notes[data-view="home"] .note-editor { margin: 0 12px 12px; border-radius: 22px; min-height: 0; }
-  .notes[data-view="home"] .ne-title { padding: 14px 18px 6px; }
-  .notes[data-view="home"] .ne-toolbar { margin: 0 10px; }
-  .notes[data-view="home"] .ne-body { padding: 10px 18px 20vh; }
-  .notes[data-view="home"] .ne-body[data-empty="1"]::before { left: 18px; right: 18px; }
+  /* Home is every note; a folder or a search, the list too. The
+     scratchpad floats over either (its pad), from the bar at the foot. */
+  .notes[data-view="list"] .note-editor, .notes[data-view="home"] .note-editor { display: none; }
 
   /* Folders: the tree, folded away behind a button that says where you
      are; open, it is the same tree as on a computer, nesting and all. */
@@ -136,8 +129,8 @@
     if (window.__partsFailed && window.__partsFailed.length) return;
     const { host, root } = mountShadow('gkb-app-host', ns.styles.board + PHONE);
     const history = historyApi();
-    // How many steps in from the Scratchpad the history holds, and whether
-    // the back gesture is being followed right now.
+    // How many steps in from the list of notes the history holds, and
+    // whether the back gesture is being followed right now.
     let depth = 0;
     let stepping = false;
 
@@ -158,8 +151,9 @@
       root,
       view: 'notes',
       timings: timingText,
-      // On a computer, typing goes straight into the Scratchpad. (A phone
-      // would only pop its keyboard up over it, so there it waits for a tap.)
+      // On a computer, typing goes straight into the Scratchpad when it is
+      // pinned. (A phone would only pop its keyboard up over it, so there
+      // it waits for a tap.)
       focus: wide(),
       // The script's own access covers the calendar: nothing to connect.
       calendar: { prefs, connect: null },

@@ -5,8 +5,8 @@
 // tasks among them, day by day, changed here and in Google alike.
 //
 // On a computer there are three views - Week (by the hour, as in Google
-// Calendar, or two rows: Monday to Thursday above Friday to Sunday and
-// the scratchpad, at the click of a button beside the views), Month and
+// Calendar, or two rows: Monday to Thursday above Friday to Sunday, at
+// the click of a button beside the views), Month and
 // Agenda (four weeks as one list) - beside a small month, the calendars
 // and task lists to show or hide, and the tasks with no date. Narrow, as
 // on a phone, it is the week - two columns of days with the month as the
@@ -636,16 +636,12 @@
     return [base, k === C.today && 'today', wd >= 5 && 'weekend', wd === 6 && 'sunday', k < C.today && 'past'];
   }
 
-  // The week is one element, kept: its days are drawn afresh each time,
-  // but the scratchpad tile in the two rows' eighth space is only ever
-  // moved in or out, never taken out and put back - that would take the
-  // cursor out of it whenever the week was redrawn mid-sentence.
+  // The week is one element, kept; its days are drawn afresh each time.
   function drawWeek() {
     const r = range();
     const keys = cal.days(r.start, r.end);
     const byDay = cal.byDay(visibleItems(), keys);
     const loading = C.status === 'loading' && !C.shown;
-    const tile = !C.narrow && C.layout === 'rows' && ns.notes ? ns.notes.scratchTile() : null;
     if (!els.week) {
       els.week = h('div', { role: 'list' });
       els.week.addEventListener('scroll', () => {
@@ -655,7 +651,7 @@
     const week = els.week;
     const hours = isHours();
     week.className = ['cal-week', hours && 'hours', loading && 'loading'].filter(Boolean).join(' ');
-    for (const kid of [...week.children]) if (kid !== tile) kid.remove();
+    week.replaceChildren();
     if (hours) {
       week.append(...drawHours(keys, byDay));
       return week;
@@ -665,8 +661,7 @@
       h('div', { class: 'cal-items' }, byDay.get(k).map(e => itemEl(e)))));
     // The eighth tile, in the two columns of a narrow screen.
     days.push(h('div', { class: 'day mini-tile', 'aria-hidden': C.narrow ? null : 'true' }, miniMonth()));
-    if (tile && tile.parentNode === week) days.forEach(d => week.insertBefore(d, tile));
-    else week.append(...days, ...(tile ? [tile] : []));
+    week.append(...days);
     return week;
   }
 

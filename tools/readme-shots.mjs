@@ -78,17 +78,19 @@ async function desktop(colorScheme, viewport = { width: 1440, height: 900 }) {
 
   await page.locator('[data-key="view:notes"]').click();
   await page.locator('.note-item').first().waitFor();
-  // Nothing else open: the scratchpad.
-  await page.locator('.note-editor.scratch .ne-body[contenteditable="true"]').waitFor();
-  await page.locator('.note-editor.scratch .ne-body').evaluate(el => el.blur());
-  await pause(300);
-  await page.mouse.move(0, 0);
-  await shot(page, 'notes-scratch');
   await page.locator('.note-item', { hasText: 'This week' }).click();
   await page.locator('.ne-body .blk').first().waitFor();
   await pause(300);
   await page.mouse.move(0, 0);
   await shot(page, 'notes');
+  // The scratchpad, floating over them.
+  await page.locator('[data-key="pad-tab"]').click();
+  await page.locator('.pad .ne-body[contenteditable="true"]').waitFor();
+  await page.locator('.pad .ne-body').evaluate(el => el.blur());
+  await pause(300);
+  await page.mouse.move(0, 0);
+  await shot(page, 'notes-scratch');
+  await page.locator('[data-key="pad-close"]').click();
 
   await page.locator('[data-key="notes-search"]').fill('termbase');
   await page.locator('[data-key="notes-search"]').press('Enter');
@@ -147,16 +149,22 @@ async function phone(colorScheme) {
   await page.exposeFunction('__gas', (fn, args) => fake.server(fn, ...args));
   await page.addInitScript(installGoogle);
   await page.goto(pathToFileURL(APP).href);
-  await page.locator('#gkb-app-host >> .note-editor.scratch .ne-body[contenteditable="true"]').waitFor();
+  await page.locator('#gkb-app-host >> .note-item:not(.scratch-item)').first().waitFor();
   return page;
 }
 const q = (page, sel) => page.locator(`#gkb-app-host >> ${sel}`);
 
 {
-  // It opens on the scratchpad.
+  // It opens on the notes, the scratchpad a tap away.
   const page = await phone('light');
   await pause(300);
   await phoneShot(page, 'phone-home');
+  await q(page, '[data-key="pad-tab"]').tap();
+  await q(page, '.pad .ne-body[contenteditable="true"]').waitFor();
+  await q(page, '.pad .ne-body').evaluate(el => el.blur());
+  await pause(300);
+  await phoneShot(page, 'phone-scratch');
+  await q(page, '[data-key="pad-close"]').tap();
   await q(page, '[data-key="folders-toggle"]').tap();
   await pause(200);
   await phoneShot(page, 'phone-folders');
@@ -331,11 +339,10 @@ await compose('gmail', 1200, framed('gmail-dock', 1088) + 112, single('gmail-doc
 await compose('notes', 1200, framed('notes', 1088) + 112, single('notes'));
 await compose('search', 1200, framed('notes-search', 1088) + 112, single('notes-search'));
 
-// The scratchpad: open in Chrome whenever no other note is, and what the
-// phone opens on.
+// The scratchpad, floating over the notes in Chrome and on the phone.
 await compose('scratchpad', 1200, 760, { cls: 'soft dots', html:
   at(browserWindow('notes-scratch', { width: 900 }), 56, 56) +
-  at(phoneFrame('phone-home', { width: 262 }), 884, 104) });
+  at(phoneFrame('phone-scratch', { width: 262 }), 884, 104) });
 
 // The calendar: the week by the hour in Chrome, and the month on the phone.
 await compose('calendar', 1200, 760, { cls: 'violet dots', html:
@@ -345,7 +352,7 @@ await compose('calendar', 1200, 760, { cls: 'violet dots', html:
 // The phone app: the board, the Scratchpad and the week.
 await compose('phone', 1200, 760, { cls: 'violet dots', html:
   at(phoneFrame('phone-board', { width: 300 }), 90, 70) +
-  at(phoneFrame('phone-home', { width: 300 }), 450, 30) +
+  at(phoneFrame('phone-scratch', { width: 300 }), 450, 30) +
   at(phoneFrame('phone-calendar', { width: 300 }), 810, 70) });
 
 // ── The Chrome Web Store: 1280×800 screenshots, and the small tile ────

@@ -11,7 +11,7 @@
 </p>
 
 <p align="center">
-  <img alt="Version 0.42.0" src="https://img.shields.io/badge/version-0.42.0-6D28D9">
+  <img alt="Version 0.43.0" src="https://img.shields.io/badge/version-0.43.0-6D28D9">
   <img alt="Chrome, Manifest V3" src="https://img.shields.io/badge/Chrome-Manifest%20V3-7C3AED">
   <img alt="Android: Gmail panel and home-screen app" src="https://img.shields.io/badge/Android-panel%20%2B%20app-8B5CF6">
   <img alt="No server" src="https://img.shields.io/badge/server-none-9F67FA">
@@ -62,16 +62,16 @@ and folders you use most and they wait at the top, on every device.
 
 <img src="images/notes.jpg" width="100%" alt="The notes: nested folders on the left, the list in the middle, a checklist note open on the right">
 
-### ✏️ A Scratchpad, always open
+### ✏️ A Scratchpad, always at hand
 
-Open the notes and you are already in it, cursor blinking: one note for
-whatever needs writing down right now, and the same one on every computer and
-phone, so a line jotted on the train is waiting at your desk. On the phone it
-fills the screen under the search box; in Chrome it is open whenever no other
-note is, and pinned at the top of the list - and it fills the spare corner of
-the calendar's week in two rows, so you can jot things down as you plan.
+One note for whatever needs writing down right now, and the same one on every
+computer and phone, so a line jotted on the train is waiting at your desk. It
+floats over the board, the notes and the calendar alike: one click on the
+**Scratchpad** bar at the bottom right opens it in the middle of the screen,
+and Esc puts it away again. Pin it, and it opens by itself, cursor blinking,
+every time MemDesk does.
 
-<img src="images/scratchpad.jpg" width="100%" alt="The Scratchpad open in Chrome beside the notes list, and on a phone, where the app opens on it">
+<img src="images/scratchpad.jpg" width="100%" alt="The Scratchpad floating over the notes in Chrome, and on a phone">
 
 ### 🔎 Search that shows you where
 
@@ -101,10 +101,10 @@ Google Calendar and Google Tasks.
 ### 📱 And on your phone
 
 A home-screen app with the board, the notes and the calendar: the board one
-column to a screen, swiped sideways; the notes opening straight onto your
-Scratchpad, ready to type, with the same editor, folders and search as in
-Chrome; your week as two columns of days. It opens on the phone's own copy of
-the Scratchpad, so you can type before Gmail has even answered; if it was
+column to a screen, swiped sideways; your notes, with the same editor, folders
+and search as in Chrome, and the Scratchpad a tap away; your week as two
+columns of days. It opens on the phone's own copy of the notes and the
+Scratchpad, so you can type before Gmail has even answered; if it was
 changed on your computer meanwhile, both changes are kept. The board, too,
 shows at once as you last saw it, and catches up with Gmail behind it. And a panel in the Gmail app puts
 the open email on the board, one tap for its column.
@@ -144,7 +144,7 @@ The **Calendar** tab reads and changes Google Calendar and Google Tasks with
 a sign-in of its own, asked for the first time you open it, so the board and
 the notes never depend on it.
 
-Version 0.42.0 (called Supermail until 0.17.1). Plain JavaScript, Manifest V3, no build step and no runtime
+Version 0.43.0 (called Supermail until 0.17.1). Plain JavaScript, Manifest V3, no build step and no runtime
 dependencies for the extension; the phone panel is one generated Apps Script
 file.
 
@@ -277,7 +277,7 @@ computers. All of it is kept per Gmail account.
   folders' strip says Folders; the list's says which folder you are in and how
   many notes it has, and has **New** and **Search** buttons. Click a strip to
   bring its column back. To widen the note in one click, use the **⤢** button
-  on the note's own bar (or the Scratchpad's title line): it folds both away,
+  on the note's own bar: it folds both away,
   and clicked again brings both back. What you fold stays folded on this computer. A phone
   shows one thing at a time anyway, so it has no such buttons.
 - **Folders** are in the column on the left: **All notes**, then your folders
@@ -305,9 +305,16 @@ computers. All of it is kept per Gmail account.
   note you delete, or folder you remove, just stops showing. On a phone they
   are at the top of the folders, behind the button that says where you are.
 - The list in the middle shows your notes, newest first, with their first lines.
-- The **Scratchpad** is pinned at the top of it, and open on the right
-  whenever no other note is: the notes open on it, with the cursor in it, so
-  you can start typing at once. It is one note, saved like any other (as
+- With no note open, the note's place opens the note you had open last on
+  this computer.
+- The **Scratchpad** floats over every tab. Closed, it is a small
+  **Scratchpad** bar at the bottom right; click it (or the Scratchpad at the
+  top of the list of notes) and it opens in the middle of the screen, with
+  the page still showing round its edges and the cursor in it. Esc, the ✕,
+  or a click on the page round it puts it away again. Its **pin** button
+  decides how it starts: pinned, it opens by itself, ready to type, every
+  time MemDesk opens; unpinned, it waits closed at the bottom right. This
+  computer remembers which. It is one note, saved like any other (as
   "Scratchpad" under `_Notes`), and the same one on every computer and phone,
   so a line typed on the phone is waiting in Chrome. It has no folder and
   cannot be renamed or deleted; clear it by deleting its text.
@@ -536,11 +543,7 @@ in Gmail and the notes follow.
 - **Two rows**: the button just left of **Week**
   turns the week into two rows instead, Monday to Thursday above Friday to
   Sunday, without the hours, which gives each day more room across; this
-  computer remembers which you chose. The space left over, beside Sunday, holds the **Scratchpad**: the
-  same note as in Notes, typed into right there. It saves as you type (or
-  with Ctrl+S) and takes the same keys and typed lists, without the
-  toolbar. What you type in one place is there in the other when you switch
-  tabs. The month shows a few things a day
+  computer remembers which you chose. The month shows a few things a day
   and "+2 more"; click a day's number to see its week. The agenda is the next
   four weeks as one list, skipping empty days.
 - **Today**, **‹** and **›** move about; so do the keys Google Calendar uses:
@@ -735,19 +738,20 @@ notes as in Gmail, in a tab of their own.)
   there is one, they are your `_Board` labels as Gmail has them. Card edits
   are the app's own, the same on every phone and computer you open it on
   (but separate from the extension's, which Chrome keeps).
-- **The notes open on the Scratchpad.** The search box and **New** at the top, and
-  the Scratchpad below them, filling the screen: tap it and type.
+- **The notes open on the list of notes.** The search box and **New** at the
+  top, and every note below them. The **Scratchpad** bar at the bottom right
+  opens the Scratchpad over the screen; pinned, it opens by itself when the
+  app does, as in Chrome.
 - **One thing at a time.** Above the search box, one button says which folder
   you are in ("All notes"); tap it and the folder tree opens, nested as on a
   computer, with its counts and each folder's ⋯ menu (rename, new subfolder,
-  delete). Pick a folder - **All notes** too - and its list takes the
-  Scratchpad's place; so does a search. Tap a note and it opens full-screen.
+  delete). Pick a folder and its list shows; so does a search. Tap a note and
+  it opens full-screen.
   Tap the arrow beside a folder to fold its subfolders away, or open them
   again; the phone remembers which are folded.
 - **Back** steps back: Android's back gesture (or the arrow at the top left of
-  a note) goes from a note to the list it was opened from, and from the list
-  to the Scratchpad. The pinned Scratchpad at the top of the list goes there
-  too.
+  a note) puts the Scratchpad away, goes from a note to the list it was
+  opened from, and from a folder or a search back to every note.
 - **Saving.** As in Chrome, a moment after you stop typing - and at once when
   you go back to the list or switch to another app, since a phone does not
   close pages.
@@ -1091,7 +1095,7 @@ src/content/               classic scripts, in manifest order
   board.js, dock.js        the overlay (header, tabs, board) and the corner buttons
   pictures.js              pictures in notes: made smaller, held until saved, read and kept
   note-editor.js           the formatted editor and its toolbar
-  notes.js                 the Notes tab: list, editor, autosave; the calendar's scratchpad tile
+  notes.js                 the Notes tab: list, editor, autosave; the Scratchpad's floating pad
   calendar-store.js        Calendar and Tasks: sources, and what is on in a range
   calendar.js              the Calendar tab: week, month, agenda, phone week
   main.js                  wiring
