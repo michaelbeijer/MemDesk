@@ -296,6 +296,7 @@
     S.seq++;
     S.column = null;
     renderPill();
+    chime('cleared');
     try {
       await store.removeFromBoard(id, await columns(), 'dock', hooks.getAccount());
       toast(root, 'Removed from the board.');

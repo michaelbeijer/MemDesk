@@ -11,7 +11,7 @@
 </p>
 
 <p align="center">
-  <img alt="Version 0.43.0" src="https://img.shields.io/badge/version-0.43.0-6D28D9">
+  <img alt="Version 0.44.0" src="https://img.shields.io/badge/version-0.44.0-6D28D9">
   <img alt="Chrome, Manifest V3" src="https://img.shields.io/badge/Chrome-Manifest%20V3-7C3AED">
   <img alt="Android: Gmail panel and home-screen app" src="https://img.shields.io/badge/Android-panel%20%2B%20app-8B5CF6">
   <img alt="No server" src="https://img.shields.io/badge/server-none-9F67FA">
@@ -144,7 +144,7 @@ The **Calendar** tab reads and changes Google Calendar and Google Tasks with
 a sign-in of its own, asked for the first time you open it, so the board and
 the notes never depend on it.
 
-Version 0.43.0 (called Supermail until 0.17.1). Plain JavaScript, Manifest V3, no build step and no runtime
+Version 0.44.0 (called Supermail until 0.17.1). Plain JavaScript, Manifest V3, no build step and no runtime
 dependencies for the extension; the phone panel is one generated Apps Script
 file.
 
@@ -229,6 +229,8 @@ extension. It only matters if you ever pack a `.crx`.
   by drag, menu, search or the button in Gmail's top bar (not when you only
   reorder it). The column settings switch it on or off for any column;
   ticking the box plays it.
+- **Remove from board** has a sound of its own: four soft notes rising to
+  a settled close, from the card's ⋯ menu or the button in Gmail's top bar.
 - The **columns button** in the header adds, renames, reorders and removes
   columns. Renaming a label there renames the Gmail label itself, so the mail
   filed under it stays put. Removing a column only takes it off the board. The

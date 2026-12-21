@@ -331,11 +331,19 @@
   // once it has rung, so nothing keeps the computer's sound open in
   // between. If the browser has no sound, or will not play one yet, it
   // stays quiet: a chime is never worth an error.
-  const CHIME_NOTES = [[784, 0], [1047, 0.09]]; // G5, then C6: Hz, seconds in
-  const CHIME_FADE = 0.6;                       // seconds each note rings
+  //
+  // Two sounds, each a list of [Hz, seconds in, seconds it rings]:
+  // 'moved' for a card landing in a column that chimes (G5, then C6), and
+  // 'cleared' for a card taken off the board - three notes rising to a
+  // settled C, the last left ringing: that one is finished, let it go.
+  const CHIMES = {
+    moved: [[784, 0, 0.6], [1047, 0.09, 0.6]],
+    cleared: [[523, 0, 0.5], [659, 0.1, 0.5], [784, 0.2, 0.55], [1047, 0.3, 1.1]],
+  };
   const CHIME_VOLUME = 0.18;
 
-  function chime() {
+  function chime(kind = 'moved') {
+    const notes = CHIMES[kind] || CHIMES.moved;
     const Ctx = window.AudioContext || window.webkitAudioContext;
     if (!Ctx) return;
     let ctx = null;
@@ -345,12 +353,14 @@
       const out = ctx.createGain();
       out.gain.value = CHIME_VOLUME;
       out.connect(ctx.destination);
-      for (const [freq, at] of CHIME_NOTES) {
+      let end = 0;
+      for (const [freq, at, fade] of notes) {
         const t = start + at;
+        end = Math.max(end, at + fade);
         const env = ctx.createGain();
         env.gain.setValueAtTime(0.0001, t);
         env.gain.exponentialRampToValueAtTime(1, t + 0.008);
-        env.gain.exponentialRampToValueAtTime(0.0001, t + CHIME_FADE);
+        env.gain.exponentialRampToValueAtTime(0.0001, t + fade);
         env.connect(out);
         for (const [times, level] of [[1, 1], [2, 0.25]]) {
           const osc = ctx.createOscillator();
@@ -359,12 +369,12 @@
           g.gain.value = level;
           osc.connect(g).connect(env);
           osc.start(t);
-          osc.stop(t + CHIME_FADE + 0.05);
+          osc.stop(t + fade + 0.05);
         }
       }
       if (ctx.state === 'suspended') ctx.resume().catch(() => {});
       const done = ctx;
-      setTimeout(() => done.close().catch(() => {}), 1000);
+      setTimeout(() => done.close().catch(() => {}), (end + 0.4) * 1000);
     } catch (_) {
       if (ctx) ctx.close().catch(() => {});
     }

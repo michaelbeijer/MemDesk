@@ -2579,6 +2579,53 @@ try {
     await p.context().close();
   });
 
+  await r.step('taking a card off the board plays its own sound - from the board and the top bar - once, closed after', async () => {
+    const p = await openPage();
+    await p.evaluate(() => {
+      window.__chimes = [];
+      const Real = window.AudioContext;
+      window.AudioContext = class extends Real {
+        constructor() {
+          super();
+          this.rec = { notes: [], closed: false };
+          window.__chimes.push(this.rec);
+        }
+        createOscillator() {
+          const o = super.createOscillator();
+          const start = o.start.bind(o);
+          o.start = (...a) => { this.rec.notes.push(Math.round(o.frequency.value)); return start(...a); };
+          return o;
+        }
+        close() { this.rec.closed = true; return super.close(); }
+      };
+    });
+    const chimes = () => p.evaluate(() => window.__chimes);
+    await openBoard(p);
+
+    const id = (await ids(p, 'doing'))[0];
+    await p.locator(`.card[data-id="${id}"]`).hover();
+    await p.locator(`.card[data-id="${id}"] .card-menu`).click();
+    await p.locator('.menu [data-key="remove"]').click();
+    await p.locator(`.card[data-id="${id}"]`).waitFor({ state: 'detached' });
+    await until(async () => (await chimes()).length === 1, 'one sound for the removal');
+    assert.deepEqual((await chimes())[0].notes, [523, 1046, 659, 1318, 784, 1568, 1047, 2094],
+      'four rising notes, each with its octave - not the Done chime');
+    await until(async () => (await chimes())[0].closed, 'its sound closed once it has rung', 4000);
+
+    // The top bar's "Remove from board" too.
+    await p.keyboard.press('Escape');
+    await p.locator('.overlay').waitFor({ state: 'hidden' });
+    await findThread(p, 'Termbase export');
+    await p.locator('#dev-toggle-thread').click();
+    const pill = p.locator('[data-action="thread-menu"]');
+    await until(async () => /On board/.test(await pill.innerText()), 'pill shows the column');
+    await pill.click();
+    await p.locator('.menu [data-key="remove"]').click();
+    await p.locator('.toast', { hasText: 'Removed from the board.' }).waitFor();
+    assert.equal((await chimes()).length, 2, 'a sound from the top bar');
+    await p.context().close();
+  });
+
   await r.step('columns: one layout in Gmail for every computer and phone - this browser’s the first there; another’s change shows on refresh, the version it replaced in Trash; saved there first; out of reach, the copy', async () => {
     const p = await openPage();
     const root = await p.evaluate(() => window.__fakeGmail.labelByName('_Board').id);
