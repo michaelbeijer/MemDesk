@@ -229,6 +229,8 @@ extension. It only matters if you ever pack a `.crx`.
   by drag, menu, search or the button in Gmail's top bar (not when you only
   reorder it). The column settings switch it on or off for any column;
   ticking the box plays it.
+- **Remove from board** has a sound of its own: four soft notes rising to
+  a settled close, from the card's ⋯ menu or the button in Gmail's top bar.
 - The **columns button** in the header adds, renames, reorders and removes
   columns. Renaming a label there renames the Gmail label itself, so the mail
   filed under it stays put. Removing a column only takes it off the board. The

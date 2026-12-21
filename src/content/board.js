@@ -939,6 +939,9 @@
     persistOrder();
     render();
     announce('Removed from the board.');
+    // With the card leaving, as a move's chime is: if Gmail refuses, the
+    // card coming back and the toast say so.
+    chime('cleared');
     try {
       await store.removeFromBoard(id, S.columns, 'board', S.account);
       S.edits.delete(id);
