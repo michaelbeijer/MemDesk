@@ -174,6 +174,25 @@ try {
     await p.context().close();
   });
 
+  await r.step('a theme picked in the demo colours it, on a computer and in the phone app', async () => {
+    const p = await computer();
+    await p.locator('.card').first().waitFor();
+    await p.locator('[data-key="about"]').click();
+    await p.locator('.menu [data-key="about:theme"]').click();
+    await p.locator('.menu [data-key="theme:midnight"]').click();
+    assert.equal(await p.locator('.overlay').evaluate(e => getComputedStyle(e).backgroundColor), 'rgb(14, 19, 34)');
+    await p.screenshot({ path: join(SCREENS, 'demo-midnight.png'), animations: 'disabled' });
+    await p.context().close();
+
+    const ph = await phone();
+    await inApp(ph, '[data-key="about"]').click();
+    await inApp(ph, '.menu [data-key="about:theme"]').click();
+    await inApp(ph, '.menu [data-key="theme:sage"]').click();
+    assert.equal(await inApp(ph, '.overlay').evaluate(e => getComputedStyle(e).backgroundColor), 'rgb(238, 243, 238)');
+    await ph.screenshot({ path: join(SCREENS, 'demo-phone-sage.png'), animations: 'disabled' });
+    await ph.context().close();
+  });
+
   await r.step('no console errors anywhere', async () => {
     assert.deepEqual(errors, []);
   });

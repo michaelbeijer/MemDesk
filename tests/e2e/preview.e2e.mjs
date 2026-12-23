@@ -593,6 +593,62 @@ try {
     await dark.context().close();
   });
 
+  await r.step('a theme from the logo’s menu colours every view, whatever the system says, and is kept on this computer', async () => {
+    const t = await openPage('', { colorScheme: 'dark' });
+    await openBoard(t);
+    const bg = sel => t.locator(sel).first().evaluate(e => getComputedStyle(e).backgroundColor);
+    const pick = async id => {
+      await t.locator('[data-key="about"]').click();
+      await t.locator('.menu [data-key="about:theme"]').click();
+      assert.equal(await t.locator(`.menu [data-key="theme:${id}"]`).getAttribute('aria-checked'), 'false');
+      await t.locator(`.menu [data-key="theme:${id}"]`).click();
+    };
+    const host = () => t.evaluate(() => document.getElementById('gkb-board-host').dataset.theme || 'auto');
+    const kept = () => t.evaluate(async () => (await chrome.storage.local.get('theme')).theme);
+    assert.equal(await bg('.overlay'), 'rgb(19, 19, 20)', 'automatic: dark, as the system is');
+
+    await pick('sage');
+    assert.equal(await host(), 'sage');
+    assert.equal(await bg('.overlay'), 'rgb(238, 243, 238)', 'light paper although the system is dark');
+    assert.equal(await bg('.column'), 'rgb(223, 233, 224)');
+    assert.equal(await kept(), 'sage');
+    await t.locator('[data-key="about"]').click();
+    await t.locator('.menu [data-key="about:theme"]').click();
+    assert.equal(await t.locator('.menu [data-key="theme:sage"]').getAttribute('aria-checked'), 'true', 'the menu ticks it');
+    await t.keyboard.press('Escape');
+    assert.equal(await t.locator('.menu').count(), 0, 'Esc closes it');
+
+    await pick('midnight');
+    assert.equal(await bg('.overlay'), 'rgb(14, 19, 34)');
+    // The notes, the editor and the Scratchpad, the calendar and a menu: all of it.
+    await t.locator('[data-key="view:notes"]').click();
+    await t.locator('.note-item', { hasText: 'Launch checklist' }).click();
+    await t.locator('.ne-body .blk').first().waitFor();
+    assert.equal(await bg('.note-editor'), 'rgb(33, 42, 68)');
+    await t.locator('[data-key="pad-tab"]').click();
+    await t.locator('.pad .ne-body[contenteditable="true"]').waitFor();
+    assert.equal(await bg('.pad'), 'rgb(42, 37, 65)');
+    await t.keyboard.press('Escape');
+    await t.locator('[data-key="view:calendar"]').click();
+    await t.locator('.cal').waitFor();
+    await t.mouse.move(0, 0);
+    await t.screenshot({ path: join(SCREENS, 'theme-midnight-calendar.png'), animations: 'disabled' });
+    await t.locator('[data-key="about"]').click();
+    assert.equal(await bg('.menu'), 'rgb(37, 47, 76)');
+    await t.keyboard.press('Escape');
+    await t.locator('[data-key="view:board"]').click();
+
+    await pick('light');
+    assert.equal(await bg('.overlay'), 'rgb(246, 248, 252)', 'light although the system is dark');
+    await pick('auto');
+    assert.equal(await host(), 'auto', 'automatic sets no theme');
+    assert.equal(await bg('.overlay'), 'rgb(19, 19, 20)', 'and follows the system again');
+    assert.equal(await kept(), 'auto');
+    // The dock's buttons sit in Gmail, so they follow the system, not the board.
+    assert.equal(await t.evaluate(() => document.getElementById('gkb-dock-host').dataset.theme), undefined);
+    await t.context().close();
+  });
+
   // ── Notes ──
 
   const np = await openPage();
@@ -3789,7 +3845,7 @@ try {
     await p.context().close();
   });
 
-  await r.step('the logo: a menu with the version, the website, the privacy page and the licence; the timings are the phone app’s', async () => {
+  await r.step('the logo: a menu with the version, the website, the privacy page, the theme and the licence; the timings are the phone app’s', async () => {
     const p = await openPage();
     await p.context().route('https://memdesk.app/**', route => route.fulfill({ status: 200, contentType: 'text/html', body: '<title>memdesk.app</title>' }));
     await openBoard(p);
@@ -3799,7 +3855,8 @@ try {
     const version = JSON.parse(readFileSync(join(REPO, 'manifest.json'), 'utf8')).version;
     assert.equal(await menu.locator('.menu-heading').innerText(), `MemDesk ${version}`);
     assert.deepEqual((await menu.locator('.menu-label').allInnerTexts()).slice(0, 2), ['memdesk.app', 'Privacy']);
-    assert.match((await menu.locator('.menu-label').allInnerTexts())[2], /^Licence/, 'and the licence (see below)');
+    assert.equal((await menu.locator('.menu-label').allInnerTexts())[2], 'Theme: Automatic (light or dark)', 'the theme (see the themes, above)');
+    assert.match((await menu.locator('.menu-label').allInnerTexts())[3], /^Licence/, 'and the licence (see below)');
     assert.equal(await p.locator('[data-key="about:timings"]').count(), 0, 'no timings in Gmail');
     const [tab] = await Promise.all([p.context().waitForEvent('page'), p.locator('[data-key="about:Privacy"]').click()]);
     await tab.waitForLoadState();

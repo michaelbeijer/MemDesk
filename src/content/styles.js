@@ -4,14 +4,126 @@
 // Plain strings, adopted into each shadow root. The look borrows Gmail's
 // own vocabulary - Google Sans, its blue, its elevation shadows, pill
 // buttons - so the board reads as part of Gmail rather than something
-// bolted on. Dark mode follows the operating system, as asked; Gmail's
-// own theme setting is not visible to a content script without scraping.
+// bolted on. Light or dark follows the operating system, unless a theme
+// is picked from the logo's menu (see Themes, below).
 // ─────────────────────────────────────────────────────────────────────
 
 (function () {
   'use strict';
 
   const ns = (globalThis.gkb = globalThis.gkb || {});
+
+  // ── Themes ───────────────────────────────────────────────────────────
+  //
+  // Every colour is a custom property on the shadow host; a theme is a set
+  // of them, picked by the host's data-theme (board.js, from the logo's
+  // menu). Without one, light or dark follows the operating system.
+  // The coloured themes start from light or dark and change what makes
+  // them theirs, so a property added later needs adding only once.
+
+  const DARK = `
+  --bg: #131314;
+  --bar: #131314;
+  --col: #1e1f20;
+  --surface: #2a2b2d;
+  --menu: #2d2e30;
+  --fg: #e3e3e3;
+  --fg-2: #c4c7c5;
+  --fg-3: #a2a5a3;
+  --accent: #a8c7fa;
+  --on-accent: #062e6f;
+  --accent-soft: #004a77;
+  --on-accent-soft: #c2e7ff;
+  --border: #3a3b3d;
+  --border-strong: #5c5e60;
+  --hover: rgba(227, 227, 227, .08);
+  --press: rgba(227, 227, 227, .14);
+  --focus: #a8c7fa;
+  --danger: #f2b8b5;
+  --on-danger: #601410;
+  --star: #fdd663;
+  --inverse: #e3e3e3;
+  --on-inverse: #1f1f1f;
+  --inverse-accent: #0b57d0;
+  --scrim: rgba(0, 0, 0, .55);
+  --shadow-1: 0 1px 2px rgba(0, 0, 0, .5), 0 1px 3px 1px rgba(0, 0, 0, .25);
+  --shadow-2: 0 1px 3px rgba(0, 0, 0, .6), 0 2px 8px 2px rgba(0, 0, 0, .3);
+  --shadow-3: 0 4px 10px 3px rgba(0, 0, 0, .45), 0 1px 3px rgba(0, 0, 0, .6);
+  --c-red: #f28b82;
+  --c-orange: #fcad70;
+  --c-yellow: #fdd663;
+  --c-green: #81c995;
+  --c-blue: #8ab4f8;
+  --c-purple: #c58af9;
+  --c-grey: #9aa0a6;
+  --mark: #6b5800;
+  --mark-current: #fdd663;
+  --on-mark-current: #1f1f1f;
+  --scratch: #2a2617;
+  --scratch-edge: #4a4122;
+  --scratch-ink: #fdd663;
+  color-scheme: dark;`;
+
+  // Sage: a calm green paper, forest-green controls.
+  const SAGE = `
+  --bg: #eef3ee;
+  --bar: #eef3ee;
+  --col: #dfe9e0;
+  --fg: #1b1f1b;
+  --fg-2: #3f4a41;
+  --fg-3: #536058;
+  --accent: #2e6b45;
+  --accent-soft: #c6e5cf;
+  --on-accent-soft: #0b2914;
+  --border: #d3ddd4;
+  --border-strong: #afbdb1;
+  --hover: rgba(40, 72, 50, .08);
+  --press: rgba(40, 72, 50, .14);
+  --focus: #2e6b45;
+  --inverse: #24302a;
+  --on-inverse: #eef3ee;
+  --inverse-accent: #9fd5b0;`;
+
+  // Midnight: deep navy, violet controls.
+  const MIDNIGHT = `
+  --bg: #0e1322;
+  --bar: #0e1322;
+  --col: #171f35;
+  --surface: #212a44;
+  --menu: #252f4c;
+  --fg: #e6e9f2;
+  --fg-2: #bcc3d6;
+  --fg-3: #959eb6;
+  --accent: #b9adff;
+  --on-accent: #1d1260;
+  --accent-soft: #3a3380;
+  --on-accent-soft: #e4dfff;
+  --border: #2b3451;
+  --border-strong: #4a5578;
+  --hover: rgba(200, 210, 255, .08);
+  --press: rgba(200, 210, 255, .14);
+  --focus: #b9adff;
+  --inverse: #e6e9f2;
+  --on-inverse: #151b2e;
+  --inverse-accent: #4b3fc4;
+  --scrim: rgba(4, 7, 18, .6);
+  --scratch: #2a2541;
+  --scratch-edge: #453b68;
+  --scratch-ink: #d6c8ff;`;
+
+  // Automatic (no data-theme) is light, or dark where the system is.
+  const THEMES = `
+@media (prefers-color-scheme: dark) {
+  :host(:not([data-theme])) {${DARK}
+  }
+}
+:host([data-theme="dark"]) {${DARK}
+}
+:host([data-theme="sage"]) {${SAGE}
+}
+:host([data-theme="midnight"]) {${DARK}${MIDNIGHT}
+}
+`;
 
   // ── Shared ───────────────────────────────────────────────────────────
 
@@ -68,52 +180,10 @@
   --scratch: #fff8dc;
   --scratch-edge: #f0e1a0;
   --scratch-ink: #9a6b00;
+  color-scheme: light;
 }
 
-@media (prefers-color-scheme: dark) {
-  :host {
-    --bg: #131314;
-    --bar: #131314;
-    --col: #1e1f20;
-    --surface: #2a2b2d;
-    --menu: #2d2e30;
-    --fg: #e3e3e3;
-    --fg-2: #c4c7c5;
-    --fg-3: #a2a5a3;
-    --accent: #a8c7fa;
-    --on-accent: #062e6f;
-    --accent-soft: #004a77;
-    --on-accent-soft: #c2e7ff;
-    --border: #3a3b3d;
-    --border-strong: #5c5e60;
-    --hover: rgba(227, 227, 227, .08);
-    --press: rgba(227, 227, 227, .14);
-    --focus: #a8c7fa;
-    --danger: #f2b8b5;
-    --on-danger: #601410;
-    --star: #fdd663;
-    --inverse: #e3e3e3;
-    --on-inverse: #1f1f1f;
-    --inverse-accent: #0b57d0;
-    --scrim: rgba(0, 0, 0, .55);
-    --shadow-1: 0 1px 2px rgba(0, 0, 0, .5), 0 1px 3px 1px rgba(0, 0, 0, .25);
-    --shadow-2: 0 1px 3px rgba(0, 0, 0, .6), 0 2px 8px 2px rgba(0, 0, 0, .3);
-    --shadow-3: 0 4px 10px 3px rgba(0, 0, 0, .45), 0 1px 3px rgba(0, 0, 0, .6);
-    --c-red: #f28b82;
-    --c-orange: #fcad70;
-    --c-yellow: #fdd663;
-    --c-green: #81c995;
-    --c-blue: #8ab4f8;
-    --c-purple: #c58af9;
-    --c-grey: #9aa0a6;
-    --mark: #6b5800;
-    --mark-current: #fdd663;
-    --on-mark-current: #1f1f1f;
-    --scratch: #2a2617;
-    --scratch-edge: #4a4122;
-    --scratch-ink: #fdd663;
-  }
-}
+${THEMES}
 
 *, *::before, *::after { box-sizing: border-box; }
 

@@ -6,8 +6,19 @@
 <base target="_top">
 <style>
   html, body { margin: 0; height: 100%; background: #f6f8fc; }
-  @media (prefers-color-scheme: dark) { html, body { background: #131314; } }
+  @media (prefers-color-scheme: dark) { html:not([data-theme]) body { background: #131314; } }
+  /* The theme picked on this phone (board.js), so that the page behind
+     "Loading…" is already its colour: the same --bg as styles.js. */
+  html[data-theme="dark"] body { background: #131314; }
+  html[data-theme="sage"] body { background: #eef3ee; }
+  html[data-theme="midnight"] body { background: #0e1322; }
 </style>
+<script>
+  (function () { try {
+    var theme = JSON.parse(localStorage.getItem('supermail.theme') || 'null');
+    if (typeof theme === 'string' && theme !== 'auto') document.documentElement.setAttribute('data-theme', theme);
+  } catch (e) { /* storage off: automatic */ } })();
+</script>
 </head>
 <body>
 <div id="boot" style="font: 16px/1.5 Roboto, Arial, sans-serif; color: #444746; padding: 24px;">Loading&hellip;</div>
