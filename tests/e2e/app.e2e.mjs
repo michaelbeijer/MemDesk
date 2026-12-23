@@ -1196,6 +1196,40 @@ await r.step('dark mode', async () => {
   await dark.page.context().close();
 });
 
+await r.step('a theme from the logo’s menu: the whole app in it, kept on the phone, and the loading screen already its colour', async () => {
+  const t = await openApp();
+  await ready(t.page);
+  const bg = sel => q(t.page, sel).first().evaluate(e => getComputedStyle(e).backgroundColor);
+  await q(t.page, '[data-key="about"]').tap();
+  await q(t.page, '.menu [data-key="about:theme"]').tap();
+  await q(t.page, '.menu [data-key="theme:midnight"]').tap();
+  assert.equal(await bg('.overlay'), 'rgb(14, 19, 34)');
+  assert.equal(await t.page.evaluate(() => localStorage.getItem('supermail.theme')), '"midnight"');
+  await t.page.screenshot({ path: join(SCREENS, 'app-home-midnight.png'), animations: 'disabled' });
+  await q(t.page, '[data-key="view:board"]').tap();
+  await q(t.page, '.card .subject').first().waitFor();
+  assert.equal(await bg('.column'), 'rgb(23, 31, 53)');
+  await t.page.screenshot({ path: join(SCREENS, 'app-board-midnight.png'), animations: 'disabled' });
+  await q(t.page, '[data-key="view:calendar"]').tap();
+  await q(t.page, '.cal').waitFor();
+  await t.page.screenshot({ path: join(SCREENS, 'app-calendar-midnight.png'), animations: 'disabled' });
+
+  // Opened again: the page behind "Loading…" first, then the app, in it.
+  await t.page.reload();
+  assert.equal(await t.page.evaluate(() => document.documentElement.dataset.theme), 'midnight');
+  assert.equal(await t.page.evaluate(() => getComputedStyle(document.body).backgroundColor), 'rgb(14, 19, 34)');
+  await q(t.page, '.overlay').waitFor();
+  assert.equal(await t.page.evaluate(() => document.getElementById('gkb-app-host').dataset.theme), 'midnight');
+  assert.equal(await bg('.overlay'), 'rgb(14, 19, 34)');
+
+  await q(t.page, '[data-key="about"]').tap();
+  await q(t.page, '.menu [data-key="about:theme"]').tap();
+  await q(t.page, '.menu [data-key="theme:sage"]').tap();
+  assert.equal(await bg('.overlay'), 'rgb(238, 243, 238)');
+  await t.page.screenshot({ path: join(SCREENS, 'app-calendar-sage.png'), animations: 'disabled' });
+  await t.page.context().close();
+});
+
 await r.step('the licence: free in preview; on sale, the trial in the logo’s menu; once it is over, the licence screen, until a key', async () => {
   const d = await openApp();
   await ready(d.page);

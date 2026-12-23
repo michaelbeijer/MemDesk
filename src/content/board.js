@@ -69,12 +69,57 @@
   let frame = null; // ns.boardFrame, in the phone app
   const els = {};
 
+  // ── Theme ────────────────────────────────────────────────────────────
+  //
+  // Per device, like the last tab used: one theme might suit a phone and
+  // another a computer. Read as the script loads, long before the board
+  // opens, so that it opens in its theme rather than flashing light
+  // first. Each theme's colours are in styles.js.
+
+  const THEMES = [
+    { id: 'auto', label: 'Automatic (light or dark)' },
+    { id: 'light', label: 'Light' },
+    { id: 'dark', label: 'Dark' },
+    { id: 'sage', label: 'Sage' },
+    { id: 'midnight', label: 'Midnight' },
+  ];
+  let theme = 'auto';
+  let themePicked = false; // one picked before the read came back wins
+
+  (async () => {
+    try {
+      const saved = (await store.storageArea('local').get(KEYS.theme))[KEYS.theme];
+      if (!themePicked && THEMES.some(t => t.id === saved)) theme = saved;
+    } catch { /* extension reloaded under this tab: automatic */ }
+    applyTheme();
+  })();
+
+  function applyTheme() {
+    if (!root) return;
+    if (theme === 'auto') delete root.host.dataset.theme;
+    else root.host.dataset.theme = theme;
+  }
+
+  function pickTheme(id) {
+    themePicked = true;
+    theme = id;
+    applyTheme();
+    saveLocal({ [KEYS.theme]: id }).catch(() => {});
+  }
+
+  function openThemes(anchor) {
+    openMenu(root, anchor, THEMES.map(t => ({
+      label: t.label, key: `theme:${t.id}`, checked: t.id === theme, onSelect: () => pickTheme(t.id),
+    })), { label: 'Theme' });
+  }
+
   // ── Mounting ─────────────────────────────────────────────────────────
 
   function mount() {
     if (S.mounted) return;
     frame = ns.boardFrame || null;
     ({ root } = frame ? { root: frame.root } : mountShadow(HOST_IDS.board, ns.styles.board));
+    applyTheme();
 
     els.account = h('span', { class: 'account' });
     // In the trial, how long is left; a click for the licence.
@@ -318,6 +363,10 @@
       link('memdesk.app', SITE),
       link('Privacy', `${SITE}privacy/`),
       { separator: true },
+      {
+        label: `Theme: ${THEMES.find(t => t.id === theme).label}`, icon: 'colours', key: 'about:theme',
+        onSelect: () => openThemes(anchor),
+      },
       { label: licenceMenuLabel(), icon: 'key', key: 'about:licence', onSelect: () => openLicence() },
     ];
     // For finding out what is slow, not for every day: out of the way.

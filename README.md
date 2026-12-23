@@ -11,7 +11,7 @@
 </p>
 
 <p align="center">
-  <img alt="Version 0.44.0" src="https://img.shields.io/badge/version-0.44.0-6D28D9">
+  <img alt="Version 0.45.0" src="https://img.shields.io/badge/version-0.45.0-6D28D9">
   <img alt="Chrome, Manifest V3" src="https://img.shields.io/badge/Chrome-Manifest%20V3-7C3AED">
   <img alt="Android: Gmail panel and home-screen app" src="https://img.shields.io/badge/Android-panel%20%2B%20app-8B5CF6">
   <img alt="No server" src="https://img.shields.io/badge/server-none-9F67FA">
@@ -39,7 +39,7 @@
 Columns are Gmail labels and cards are threads. Drag a card and its label
 moves with it; drop it on **Done** and it leaves the Inbox. Give a card your
 own title, a note and a colour without touching the email itself. Light or
-dark, as Chrome is.
+dark, as Chrome is, or a theme of your choice: Dark, Sage or Midnight.
 
 <img src="images/board.jpg" width="100%" alt="The board in Gmail: To do, Doing, Waiting and Done, half in light mode and half in dark">
 
@@ -144,7 +144,7 @@ The **Calendar** tab reads and changes Google Calendar and Google Tasks with
 a sign-in of its own, asked for the first time you open it, so the board and
 the notes never depend on it.
 
-Version 0.44.0 (called Supermail until 0.17.1). Plain JavaScript, Manifest V3, no build step and no runtime
+Version 0.45.0 (called Supermail until 0.17.1). Plain JavaScript, Manifest V3, no build step and no runtime
 dependencies for the extension; the phone panel is one generated Apps Script
 file.
 
@@ -185,9 +185,17 @@ extension. It only matters if you ever pack a `.crx`.
   bottom left), the toolbar icon, or **Alt+Shift+K**. Change the shortcut at
   `chrome://extensions/shortcuts`. Press **Esc** to close it.
 - **The MemDesk logo** at the top left opens a small menu: the version you
-  have, the website and the privacy page. In the phone app it also has
+  have, the website and the privacy page, and **Theme**. In the phone app it also has
   **Advanced: startup timings**, how long the app took to open, for finding
   out what is slow.
+- **Themes.** **Theme** in the logo's menu picks how MemDesk looks:
+  **Automatic** (light or dark, as your computer or phone is set; the
+  default), **Light**, **Dark**, **Sage** (soft green) or **Midnight** (deep
+  navy and violet). The board, the notes, the Scratchpad, the calendar and
+  every menu and dialogue change with it; the buttons in Gmail's own top bar
+  keep following light or dark, to match Gmail. Each computer and phone
+  keeps its own choice, so the phone app can be Midnight while Chrome stays
+  Light.
 - The first time you open it, the board creates any column labels that are
   missing, plus their parent (`_Board`) so Gmail nests them in the sidebar.
 - Columns remember their label's id as well as its name, so renaming a label in
@@ -980,7 +988,7 @@ npm run test:demo             # (d) the website's demo, built and served
   temp directory.
 - (a) loads `dev/preview.html` under Trusted Types and drives it: drag between
   and within columns, the ⋯ menu, search-add, column settings, Esc, the dock
-  button, dark mode, the connect and setup states, a failing move, and label
+  button, dark mode, the themes, the connect and setup states, a failing move, and label
   creation. It checks the fake mailbox's labels after each step. And the
   calendar, against a fake Calendar and Tasks: the week, month and agenda,
   the keys, showing and hiding sources, connecting it, Tasks not allowed, and
@@ -998,7 +1006,8 @@ npm run test:demo             # (d) the website's demo, built and served
   stand-in against the fake Gmail: the list and folder chips, opening a note,
   typing and formatting with autosave, ticking a box, the back gesture,
   search, a new note, saving on switching away, the board, the calendar's
-  phone week with its chips and swipes, and dark mode.
+  phone week with its chips and swipes, dark mode, and a theme kept on the
+  phone.
 - (d) builds the website, serves it over HTTP as GitHub Pages would, and
   tries the demo: on a computer, the board below the demo's bar, the notes
   and the week; on a phone, the phone app with `Code.gs` running beside it
