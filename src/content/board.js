@@ -85,12 +85,18 @@
   ];
   let theme = 'auto';
   let themePicked = false; // one picked before the read came back wins
+  // Compact cards: the sender and date, the subject and the labels, with
+  // no preview, so that a full board fits a screen. Per device too: a
+  // phone may want it where a large screen does not.
+  let compact = false;
+  let compactPicked = false;
 
   (async () => {
     try {
-      const saved = (await store.storageArea('local').get(KEYS.theme))[KEYS.theme];
-      if (!themePicked && THEMES.some(t => t.id === saved)) theme = saved;
-    } catch { /* extension reloaded under this tab: automatic */ }
+      const saved = await store.storageArea('local').get([KEYS.theme, KEYS.compact]);
+      if (!themePicked && THEMES.some(t => t.id === saved[KEYS.theme])) theme = saved[KEYS.theme];
+      if (!compactPicked) compact = saved[KEYS.compact] === true;
+    } catch { /* extension reloaded under this tab: automatic, full cards */ }
     applyTheme();
   })();
 
@@ -98,6 +104,15 @@
     if (!root) return;
     if (theme === 'auto') delete root.host.dataset.theme;
     else root.host.dataset.theme = theme;
+    if (compact) root.host.dataset.compact = '';
+    else delete root.host.dataset.compact;
+  }
+
+  function toggleCompact() {
+    compactPicked = true;
+    compact = !compact;
+    applyTheme();
+    saveLocal({ [KEYS.compact]: compact }).catch(() => {});
   }
 
   function pickTheme(id) {
@@ -367,6 +382,7 @@
         label: `Theme: ${THEMES.find(t => t.id === theme).label}`, icon: 'colours', key: 'about:theme',
         onSelect: () => openThemes(anchor),
       },
+      { label: 'Compact cards', key: 'about:compact', checked: compact, onSelect: toggleCompact },
       { label: licenceMenuLabel(), icon: 'key', key: 'about:licence', onSelect: () => openLicence() },
     ];
     // For finding out what is slow, not for every day: out of the way.

@@ -42,6 +42,7 @@
     notes: email => `notes:${String(email).toLowerCase()}`,     // storage.sync: { label, labelId }
     view: 'view',                                // storage.local: 'board' | 'notes'
     theme: 'theme',                              // storage.local: the theme picked on this device (board.js)
+    compact: 'compactCards',                     // storage.local: true for compact cards on this device (board.js)
     pref: (email, name) => `pref:${String(email).toLowerCase()}:${name}`, // storage.local: the notes' small preferences
     token: email => `token:${String(email).toLowerCase()}`,     // storage.session
     calendarToken: email => `ctoken:${String(email).toLowerCase()}`, // storage.session: the calendar's own sign-in

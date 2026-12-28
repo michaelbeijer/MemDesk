@@ -1230,6 +1230,22 @@ await r.step('a theme from the logo’s menu: the whole app in it, kept on the p
   await t.page.context().close();
 });
 
+await r.step('compact cards from the logo’s menu: no preview on the board, and kept on the phone', async () => {
+  const t = await openApp();
+  await ready(t.page);
+  await q(t.page, '[data-key="about"]').tap();
+  await q(t.page, '.menu [data-key="about:compact"]').tap();
+  assert.equal(await t.page.evaluate(() => localStorage.getItem('supermail.compactCards')), 'true');
+  await t.page.reload();
+  await q(t.page, '.overlay').waitFor();
+  await q(t.page, '[data-key="view:board"]').tap();
+  await q(t.page, '.card .subject').first().waitFor();
+  assert.equal(await t.page.evaluate(() => document.getElementById('gkb-app-host').dataset.compact), '', 'compact after opening again');
+  assert.equal(await q(t.page, '.card .snippet').first().isVisible(), false, 'the preview is hidden');
+  await t.page.screenshot({ path: join(SCREENS, 'app-board-compact.png'), animations: 'disabled' });
+  await t.page.context().close();
+});
+
 await r.step('the licence: free in preview; on sale, the trial in the logo’s menu; once it is over, the licence screen, until a key', async () => {
   const d = await openApp();
   await ready(d.page);
