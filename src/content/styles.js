@@ -659,6 +659,19 @@ button:disabled { cursor: default; }
 button.card-wait:hover, button.card-wait:focus-visible { background: var(--accent-soft); color: var(--on-accent-soft); }
 button.card-wait:hover .card-wait-move, button.card-wait:focus-visible .card-wait-move { display: inline-flex; color: inherit; }
 
+/* Compact cards (the logo menu, per device): no preview or note, and
+   less space around what is left, so a full board fits a screen. */
+:host([data-compact]) .snippet, :host([data-compact]) .card-note { display: none; }
+:host([data-compact]) .list { gap: 6px; }
+:host([data-compact]) .card-main { padding: 9px 12px 8px; }
+:host([data-compact]) .card[data-colour] .card-main, :host([data-compact]) .card[data-tinted] .card-main { padding-left: 16px; }
+:host([data-compact]) .subject-row { margin-top: 2px; }
+/* Clear of the subject line's count, where a phone always shows it. */
+:host([data-compact]) .card-menu { top: 2px; height: 28px; }
+:host([data-compact]) .card-tags { margin-top: 5px; }
+:host([data-compact]) .card-wait { margin: -2px 10px 7px; }
+:host([data-compact]) .card[data-colour] .card-wait, :host([data-compact]) .card[data-tinted] .card-wait { margin-left: 16px; }
+
 .card-menu {
   position: absolute;
   top: 4px;

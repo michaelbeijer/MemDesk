@@ -649,6 +649,46 @@ try {
     await t.context().close();
   });
 
+  await r.step('compact cards from the logo’s menu: no preview, shorter cards, kept on this computer', async () => {
+    const t = await openPage();
+    await openBoard(t);
+    const snippet = t.locator('.card .snippet').first();
+    const height = () => t.locator('.card').first().evaluate(e => e.getBoundingClientRect().height);
+    const kept = () => t.evaluate(async () => (await chrome.storage.local.get('compactCards')).compactCards);
+    const toggle = async () => {
+      await t.locator('[data-key="about"]').click();
+      await t.locator('.menu [data-key="about:compact"]').click();
+    };
+    await snippet.waitFor();
+    const full = await height();
+    await t.mouse.move(0, 0);
+    await t.screenshot({ path: join(SCREENS, 'compact-before.png'), animations: 'disabled' });
+
+    await toggle();
+    assert.equal(await snippet.isVisible(), false, 'the preview is hidden');
+    assert.equal(await t.locator('.card .card-note').first().isVisible().catch(() => false), false, 'and so is a note');
+    assert.ok(await t.locator('.card .card-tags').first().isVisible(), 'the labels stay');
+    assert.ok(await t.locator('.card .card-wait').first().isVisible(), 'and so does Waiting on them');
+    assert.ok(await height() < full - 20, 'a card is shorter');
+    assert.equal(await kept(), true, 'kept on this computer');
+    await t.locator('[data-key="about"]').click();
+    assert.equal(await t.locator('.menu [data-key="about:compact"]').getAttribute('aria-checked'), 'true', 'the menu ticks it');
+    await t.keyboard.press('Escape');
+    await t.mouse.move(0, 0);
+    await t.screenshot({ path: join(SCREENS, 'compact-after.png'), animations: 'disabled' });
+
+    // The board closed and opened again draws its cards compact still.
+    await t.keyboard.press('Escape');
+    await t.locator('.overlay').waitFor({ state: 'hidden' });
+    await openBoard(t);
+    assert.equal(await snippet.isVisible(), false, 'still compact when opened again');
+
+    await toggle();
+    assert.ok(await snippet.isVisible(), 'full cards again');
+    assert.equal(await kept(), false);
+    await t.context().close();
+  });
+
   // ── Notes ──
 
   const np = await openPage();
@@ -3845,7 +3885,7 @@ try {
     await p.context().close();
   });
 
-  await r.step('the logo: a menu with the version, the website, the privacy page, the theme and the licence; the timings are the phone app’s', async () => {
+  await r.step('the logo: a menu with the version, the website, the privacy page, the theme, compact cards and the licence; the timings are the phone app’s', async () => {
     const p = await openPage();
     await p.context().route('https://memdesk.app/**', route => route.fulfill({ status: 200, contentType: 'text/html', body: '<title>memdesk.app</title>' }));
     await openBoard(p);
@@ -3856,7 +3896,8 @@ try {
     assert.equal(await menu.locator('.menu-heading').innerText(), `MemDesk ${version}`);
     assert.deepEqual((await menu.locator('.menu-label').allInnerTexts()).slice(0, 2), ['memdesk.app', 'Privacy']);
     assert.equal((await menu.locator('.menu-label').allInnerTexts())[2], 'Theme: Automatic (light or dark)', 'the theme (see the themes, above)');
-    assert.match((await menu.locator('.menu-label').allInnerTexts())[3], /^Licence/, 'and the licence (see below)');
+    assert.equal((await menu.locator('.menu-label').allInnerTexts())[3], 'Compact cards', 'compact cards (see above)');
+    assert.match((await menu.locator('.menu-label').allInnerTexts())[4], /^Licence/, 'and the licence (see below)');
     assert.equal(await p.locator('[data-key="about:timings"]').count(), 0, 'no timings in Gmail');
     const [tab] = await Promise.all([p.context().waitForEvent('page'), p.locator('[data-key="about:Privacy"]').click()]);
     await tab.waitForLoadState();
