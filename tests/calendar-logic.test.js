@@ -161,6 +161,10 @@ test('titles say where you are', () => {
   // On a phone, the week's days without its number, which do not fit both.
   assert.equal(cal.title('week', '2026-10-02', '2026-10-02', { short: true }), '28 Sep – 4 Oct');
   assert.equal(cal.title('week', '2026-10-07', '2026-10-02', { short: true }), '5 – 11 Oct');
+  // Across New Year, on a phone: no years when one is this one, else only the second.
+  assert.equal(cal.title('week', '2026-12-28', '2026-12-28', { short: true }), '28 Dec – 3 Jan');
+  assert.equal(cal.title('week', '2027-01-02', '2027-01-02', { short: true }), '28 Dec – 3 Jan');
+  assert.equal(cal.title('week', '2030-12-31', '2026-10-02', { short: true }), '30 Dec – 5 Jan 2031');
   assert.equal(cal.title('month', '2026-10-02', '2026-10-02', { short: true }), 'October 2026');
   assert.equal(cal.title('agenda', '2026-10-02', '2026-10-02'), '2 – 29 Oct');
   assert.equal(cal.spanText('2026-10-02', '2026-10-02', '2026-10-02'), '2 Oct');

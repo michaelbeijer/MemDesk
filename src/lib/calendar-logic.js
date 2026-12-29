@@ -229,12 +229,18 @@
   }
 
   // "28 Sep – 4 Oct", "5 – 11 Oct", with the year when it is not this one.
-  function spanText(first, last, today) {
+  // `short` (a phone): a span across New Year leaves out the years, or
+  // keeps only the second when neither is this one, so that it fits.
+  function spanText(first, last, today, short = false) {
     const [y1, m1, d1] = first.split('-').map(Number);
     const [y2, m2, d2] = last.split('-').map(Number);
     const thisYear = Number(String(today).slice(0, 4));
     const year = y => (y !== thisYear ? ` ${y}` : '');
     if (first === last) return `${d1} ${MONTHS[m1 - 1]}${year(y1)}`;
+    if (y1 !== y2 && short) {
+      const end = y1 !== thisYear && y2 !== thisYear ? ` ${y2}` : '';
+      return `${d1} ${MONTHS[m1 - 1]} – ${d2} ${MONTHS[m2 - 1]}${end}`;
+    }
     if (y1 !== y2) return `${d1} ${MONTHS[m1 - 1]} ${y1} – ${d2} ${MONTHS[m2 - 1]} ${y2}`;
     if (m1 === m2) return `${d1} – ${d2} ${MONTHS[m2 - 1]}${year(y2)}`;
     return `${d1} ${MONTHS[m1 - 1]} – ${d2} ${MONTHS[m2 - 1]}${year(y2)}`;
@@ -248,7 +254,7 @@
       return `${MONTHS_LONG[m - 1]} ${y}`;
     }
     const { start, end } = viewRange(view, anchor);
-    const span = spanText(start, addDays(end, -1), today);
+    const span = spanText(start, addDays(end, -1), today, short);
     return view === 'week' && !short ? `Week ${isoWeek(anchor)} · ${span}` : span;
   }
 
