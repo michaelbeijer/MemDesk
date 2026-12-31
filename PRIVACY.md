@@ -1,6 +1,6 @@
 # MemDesk privacy policy
 
-*Last updated: 28 December 2026*
+*Last updated: 31 December 2026*
 
 MemDesk is a Chrome extension, a phone panel in the Gmail app and a
 phone app, made by Michael Beijer. This policy says what they do with your
@@ -99,7 +99,10 @@ Google.
   showed (each card's subject, sender, date, first line and labels, your
   labels' names and colours, and your own titles, notes and colours on
   cards) and of the app's settings,
-  plus any Scratchpad text not saved yet. That copy never leaves the phone,
+  plus any Scratchpad text not saved yet, and, once you have searched your
+  notes, the text of your notes, so that the next search need not read them
+  all from Gmail again (a note put in Trash leaves it the next time the list
+  of notes is read). That copy never leaves the phone,
   and is replaced each time the app hears from Gmail. The app's copy of the
   board's layout, and its card edits, are kept in the script's settings for
   your account.
