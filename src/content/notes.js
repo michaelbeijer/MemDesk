@@ -292,6 +292,7 @@
         catchUpCurrent();
         readyScratch();
         if (!query) restoreLast();
+        if (!N.current) drawEditor();
         N.ctx.onLoaded();
         searchInside(query);
       } catch (err) {
@@ -902,6 +903,7 @@
     if (!N.browsing) { N.browsing = true; setView(); }
     if (N.folder === id) return;
     N.folder = id;
+    remember('lastFolder', id);
     drawFolders();
     drawList();
     fetchHits();
@@ -1192,8 +1194,7 @@
     N.favRead = readFavourites(note).then(items => {
       if (seq !== N.favSeq) return;
       N.favs = { note, items, known: true };
-      drawFolders();
-      if (N.current && !N.current.scratch) drawBar();
+      favouritesChanged();
     }, err => {
       if (seq === N.favSeq) console.warn(`Couldn’t read the favourites: ${err.message}`);
     });
@@ -1241,14 +1242,19 @@
   function favouritesChanged() {
     drawFolders();
     if (N.current && !N.current.scratch) drawBar();
+    else if (!N.current) drawEditor();
   }
 
   // The favourites that are still about, as rows - with a heading, and a
   // line under them - or nothing at all.
-  function favouriteRows(tally) {
-    const shown = favouriteItems().map(it => (it.note
+  function favouritesShown() {
+    return favouriteItems().map(it => (it.note
       ? { item: it, note: N.notes.find(n => n.key === it.note) }
       : { item: it, folder: folderById(it.folder) })).filter(x => x.note || x.folder);
+  }
+
+  function favouriteRows(tally) {
+    const shown = favouritesShown();
     if (!shown.length) return [];
     return [
       h('div', { class: 'fav-head', 'aria-hidden': 'true', text: 'Favourites' }),
@@ -1352,31 +1358,95 @@
     P.ed.focus();
   }
 
-  // ── The note open last ───────────────────────────────────────────────
+  // ── Where you left off ───────────────────────────────────────────────
   //
-  // Opened again when the notes are next shown with none open, once the
-  // list is in: remembered on this computer. Not on a phone, which opens
-  // on the list of notes.
+  // The folder and the note open last, shown again when the notes are
+  // next shown, once the list is in: remembered on this computer or
+  // phone. A phone opens on its folders, with the note on top only if it
+  // was still open when the app was left (Back forgets it).
 
   const narrow = () => !!(window.matchMedia && window.matchMedia('(max-width: 760px)').matches);
 
-  function rememberLast(key) {
+  function remember(name, value) {
     const prefs = N.ctx && N.ctx.prefs;
-    if (!prefs || !key) return;
-    try { Promise.resolve(prefs.set('lastNote', key)).catch(() => {}); } catch (err) { /* not remembered */ }
+    if (!prefs) return;
+    try { Promise.resolve(prefs.set(name, value)).catch(() => {}); } catch (err) { /* not remembered */ }
+  }
+
+  function rememberLast(key) {
+    if (key) remember('lastNote', key);
   }
 
   function restoreLast() {
     const prefs = N.ctx && N.ctx.prefs;
-    if (N.lastDone || N.current || N.status !== 'ready' || !prefs || narrow()) return;
+    if (N.lastDone || N.current || N.status !== 'ready' || !prefs) return;
     N.lastDone = true;
     let asked;
-    try { asked = Promise.resolve(prefs.get('lastNote')); } catch (err) { return; }
-    asked.then(key => {
+    try { asked = Promise.all([prefs.get('lastFolder'), prefs.get('lastNote')]); } catch (err) { return; }
+    asked.then(([folder, key]) => {
+      if (!narrow() && folder && !N.folder && N.folders.some(f => f.id === folder)) {
+        N.folder = folder;
+        drawFolders();
+        drawList();
+      }
       if (N.current || !key) return;
       const n = N.notes.find(x => x.key === key);
       if (n && n.key !== SCRATCH_KEY) openNote(n);
     }).catch(() => {});
+  }
+
+  // ── The landing page ─────────────────────────────────────────────────
+  //
+  // With no note open, the note's place shows what you are likely to
+  // want: the favourites, and the notes edited most recently, one click
+  // each. Drawn from the list already in hand: nothing more is read.
+
+  const RECENT = 8;
+
+  function homeCard(n) {
+    return h('button', {
+      class: 'home-card', type: 'button', dataset: { key: `home:${n.key}` },
+      title: `Open “${n.title}”`, onclick: () => openNote(n),
+    },
+      h('span', { class: 'hc-top' }, icon('note', 18), h('span', { class: 'hc-title', text: n.title || 'Untitled' })),
+      n.snippet ? h('span', { class: 'hc-snippet', text: n.snippet }) : null,
+      h('span', { class: 'hc-meta' },
+        h('span', { text: util.relativeDate(n.updated), title: util.fullDate(n.updated) }),
+        n.folderId ? h('span', { class: 'hc-folder' }, icon('folder', 14), folderLabel(n.folderId)) : null));
+  }
+
+  function homeFolderCard(f) {
+    const count = N.notes.filter(n => n.folderId === f.id).length;
+    return h('button', {
+      class: 'home-card', type: 'button', dataset: { key: `home-folder:${f.id}` },
+      title: f.name, onclick: () => selectFolder(f.id),
+    },
+      h('span', { class: 'hc-top' }, icon('folder', 18), h('span', { class: 'hc-title', text: f.title })),
+      h('span', { class: 'hc-meta', text: `${count} ${count === 1 ? 'note' : 'notes'}` }));
+  }
+
+  function homePanel() {
+    const notes = N.notes.filter(n => n.key !== SCRATCH_KEY);
+    if (N.status !== 'ready' || !notes.length) {
+      return h('div', { class: 'ne-none' },
+        icon('note', 40),
+        h('p', { text: N.status === 'ready' ? 'No notes yet: start one.' : 'Choose a note, or start a new one.' }),
+        newButton());
+    }
+    const favs = favouritesShown();
+    const favKeys = new Set(favs.filter(x => x.note).map(x => x.note.key));
+    const recent = notes.filter(n => !favKeys.has(n.key)).slice(0, RECENT);
+    return h('div', { class: 'ne-home', dataset: { key: 'notes-home' } },
+      favs.length ? h('h2', { class: 'home-head', text: 'Favourites' }) : null,
+      favs.length ? h('div', { class: 'home-grid', dataset: { key: 'home-favourites' } },
+        favs.map(x => (x.note ? homeCard(x.note) : homeFolderCard(x.folder)))) : null,
+      recent.length ? h('h2', { class: 'home-head', text: 'Recently edited' }) : null,
+      recent.length ? h('div', { class: 'home-grid', dataset: { key: 'home-recent' } }, recent.map(homeCard)) : null,
+      h('div', { class: 'home-foot' }, newButton()));
+  }
+
+  function newButton() {
+    return h('button', { class: 'btn btn-tonal', type: 'button', dataset: { key: 'none-new' }, onclick: () => newNote() }, icon('add', 18), 'New note');
   }
 
   function newNote() {
@@ -1454,6 +1524,7 @@
       toast(N.ctx.root, 'Not saved yet, so the note stays open. Try again in a moment.', { kind: 'error' });
       return;
     }
+    remember('lastNote', '');
     showNone();
   }
 
@@ -1485,10 +1556,7 @@
       els.ed = null;
       els.bar = null;
       els.status = null;
-      els.editor.replaceChildren(h('div', { class: 'ne-none' },
-        icon('note', 40),
-        h('p', { text: 'Choose a note, or start a new one.' }),
-        h('button', { class: 'btn btn-tonal', type: 'button', dataset: { key: 'none-new' }, onclick: () => newNote() }, icon('add', 18), 'New note')));
+      els.editor.replaceChildren(homePanel());
       drawFind();
       return;
     }

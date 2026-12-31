@@ -1126,6 +1126,27 @@ mark { background: var(--mark); color: inherit; border-radius: 2px; padding: 0 1
   text-align: center;
 }
 .ne-none p { margin: 0; font-size: 15px; }
+/* The landing page, with no note open: the favourites and the notes
+   edited last, as cards. */
+.ne-home { flex: 1; min-height: 0; overflow-y: auto; display: flex; flex-direction: column; gap: 10px; padding: 24px 28px 96px; }
+.home-head { margin: 10px 0 0; font-size: 11px; font-weight: 600; letter-spacing: .06em; text-transform: uppercase; color: var(--fg-3); }
+.home-head:first-child { margin-top: 0; }
+.home-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 10px; }
+.home-card {
+  display: flex; flex-direction: column; gap: 4px; min-width: 0; padding: 12px 14px;
+  border-radius: 14px; background: var(--col); color: var(--fg); text-align: left;
+}
+.home-card:hover { background: var(--hover); }
+.hc-top { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.hc-top .icon { flex: none; color: var(--fg-3); }
+.hc-title { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 14px; font-weight: 500; }
+.hc-snippet {
+  display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; overflow-wrap: anywhere;
+  font-size: 13px; line-height: 18px; color: var(--fg-3);
+}
+.hc-meta { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; font-size: 11px; color: var(--fg-3); }
+.hc-folder { display: inline-flex; align-items: center; gap: 3px; min-width: 0; }
+.home-foot { margin-top: 8px; }
 
 /* ── The scratchpad's pad ──
    Over every tab: open, in the middle with the page showing round its

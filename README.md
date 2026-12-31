@@ -11,7 +11,7 @@
 </p>
 
 <p align="center">
-  <img alt="Version 0.47.0" src="https://img.shields.io/badge/version-0.47.0-6D28D9">
+  <img alt="Version 0.48.0" src="https://img.shields.io/badge/version-0.48.0-6D28D9">
   <img alt="Chrome, Manifest V3" src="https://img.shields.io/badge/Chrome-Manifest%20V3-7C3AED">
   <img alt="Android: Gmail panel and home-screen app" src="https://img.shields.io/badge/Android-panel%20%2B%20app-8B5CF6">
   <img alt="No server" src="https://img.shields.io/badge/server-none-9F67FA">
@@ -144,7 +144,7 @@ The **Calendar** tab reads and changes Google Calendar and Google Tasks with
 a sign-in of its own, asked for the first time you open it, so the board and
 the notes never depend on it.
 
-Version 0.47.0 (called Supermail until 0.17.1). Plain JavaScript, Manifest V3, no build step and no runtime
+Version 0.48.0 (called Supermail until 0.17.1). Plain JavaScript, Manifest V3, no build step and no runtime
 dependencies for the extension; the phone panel is one generated Apps Script
 file.
 
@@ -318,10 +318,12 @@ computers. All of it is kept per Gmail account.
   "Favourites", under `_Notes` (never in your Inbox, never sent, and never
   shown in the list of notes), and changing them replaces it. A favourite
   note you delete, or folder you remove, just stops showing. On a phone they
-  are at the top of the folders, behind the button that says where you are.
+  are at the top of the folders, which the app opens on.
 - The list in the middle shows your notes, newest first, with their first lines.
-- With no note open, the note's place opens the note you had open last on
-  this computer.
+- **Where you left off.** Notes opens on the folder you chose last and the
+  note you had open last, on this computer. With no note open, the note's
+  place shows your favourites and the eight notes edited most recently, as
+  cards with their first lines: click one to open it.
 - The **Scratchpad** floats over every tab. Closed, it is a small
   **Scratchpad** bar at the bottom right; click it (or the Scratchpad at the
   top of the list of notes) and it opens in the middle of the screen, with
@@ -756,12 +758,14 @@ notes as in Gmail, in a tab of their own.)
   there is one, they are your `_Board` labels as Gmail has them. Card edits
   are the app's own, the same on every phone and computer you open it on
   (but separate from the extension's, which Chrome keeps).
-- **The notes open on the list of notes.** The search box and **New** at the
-  top, and every note below them. The **Scratchpad** bar at the bottom right
+- **The notes open on your folders.** The search box and **New** at the
+  top, and your favourites and folders below them, open. Tap **All notes**
+  for every note. A note still open when you left the app opens again;
+  one closed with Back does not. The **Scratchpad** bar at the bottom right
   opens the Scratchpad over the screen; pinned, it opens by itself when the
   app does, as in Chrome.
-- **One thing at a time.** Above the search box, one button says which folder
-  you are in ("All notes"); tap it and the folder tree opens, nested as on a
+- **One thing at a time.** In a folder, one button above the list says which
+  folder you are in; tap it and the folder tree opens, nested as on a
   computer, with its counts and each folder's ⋯ menu (rename, new subfolder,
   delete). Pick a folder and its list shows; so does a search. Tap a note and
   it opens full-screen.
@@ -769,7 +773,7 @@ notes as in Gmail, in a tab of their own.)
   again; the phone remembers which are folded.
 - **Back** steps back: Android's back gesture (or the arrow at the top left of
   a note) puts the Scratchpad away, goes from a note to the list it was
-  opened from, and from a folder or a search back to every note.
+  opened from, and from a folder or a search back to your folders.
 - **Saving.** As in Chrome, a moment after you stop typing - and at once when
   you go back to the list or switch to another app, since a phone does not
   close pages.

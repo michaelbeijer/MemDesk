@@ -125,7 +125,7 @@ try {
   await r.step('on a phone, /demo/ is the phone app’s demo - unless the computer’s was asked for', async () => {
     const p = await phone('/demo/', { viewport: { width: 390, height: 800 }, mobile: true });
     await p.waitForURL(/\/demo\/phone\/$/);
-    await inApp(p, '.note-item').first().waitFor();
+    await inApp(p, '.folder-items').waitFor(); // home: the folders, open
     // Full screen, under a bar of one line.
     const frame = await p.locator('.phone iframe').boundingBox();
     const bar = await p.locator('.demobar').boundingBox();

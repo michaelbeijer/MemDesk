@@ -747,9 +747,13 @@ try {
     assert.equal(await np.locator('.tab[aria-selected="true"]').innerText(), 'Notes');
     assert.deepEqual(await noteTitles(), ['Ideas for the October newsletter', 'Shopping list', 'Launch checklist',
       'Kestrel glossary decisions', 'Rate schedule 2027 – draft']);
-    // No note open yet: the note's place says how to open one, and the
-    // scratchpad waits closed at the bottom right, listed first too.
-    await np.locator('.ne-none').waitFor();
+    // No note open yet: the note's place shows the notes edited last, one
+    // click each, and the scratchpad waits closed at the bottom right,
+    // listed first too.
+    await np.locator('[data-key="notes-home"]').waitFor();
+    assert.deepEqual(await np.locator('[data-key="home-recent"] .hc-title').allInnerTexts(), ['Ideas for the October newsletter', 'Shopping list',
+      'Launch checklist', 'Kestrel glossary decisions', 'Rate schedule 2027 – draft'], 'newest first, the scratchpad left out');
+    assert.equal(await np.locator('[data-key="home-favourites"]').count(), 0, 'no favourites yet, so no heading for them');
     assert.equal(await np.locator('.pad-layer').getAttribute('data-open'), 'false');
     assert.equal(await np.locator('[data-key="pad-tab"]').isVisible(), true);
     assert.equal(await np.locator('.pad').isVisible(), false);
@@ -825,6 +829,29 @@ try {
     await np.locator('[data-action="toggle-notes"]').click();
     await bodyReady(np, /Per-word rates/, 'the note as it was');
     assert.equal(await np.locator('.pad-layer').getAttribute('data-open'), 'false', 'unpinned: closed');
+  });
+
+  await r.step('the folder open last is the one shown next time; a card on the landing page opens its note', async () => {
+    const p = await openPage();
+    await p.locator('[data-action="toggle-notes"]').click();
+    await p.locator('[data-key="notes-home"]').waitFor();
+    // Choose a folder: remembered.
+    const row = p.locator('.folder-row').filter({ has: p.locator('.folder-title').filter({ hasText: /^Work$/ }) }).first();
+    const id = await row.getAttribute('data-folder');
+    await row.locator('.folder-btn').click();
+    await until(async () => (await p.evaluate(() => chrome.storage.local.get('pref:test@example.com:lastFolder')))['pref:test@example.com:lastFolder'] === id, 'remembered');
+    await p.context().close();
+
+    const q2 = await openPage();
+    await q2.evaluate(v => chrome.storage.local.set({ 'pref:test@example.com:lastFolder': v }), id);
+    await q2.locator('[data-action="toggle-notes"]').click();
+    await until(async () => /^Work/.test(await q2.locator('.notes-scope').innerText()), 'Work shown again');
+    await q2.locator('[data-key="notes-home"]').waitFor();
+    await q2.mouse.move(0, 0);
+    await q2.screenshot({ path: join(SCREENS, 'notes-home.png'), animations: 'disabled' });
+    await q2.locator('[data-key="home-recent"] .home-card').filter({ hasText: 'Launch checklist' }).click();
+    await until(async () => /Proofread the IFU/.test(await q2.locator('[data-key="note-body"]').innerText().catch(() => '')), 'opened from its card');
+    await q2.context().close();
   });
 
   await r.step('the note open last opens again the next time, on this computer', async () => {

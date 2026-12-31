@@ -80,7 +80,7 @@ Google.
 - **In Chrome:** a copy of the board's column layout, and your own card titles, notes
   and colours, in Chrome's sync storage (so they follow your Chrome profile);
   card order and a few view settings (including the theme you picked, whether cards are compact,
-  which calendars to show, and which note you had open last) in this
+  which calendars to show, and which folder and note you had open last) in this
   browser only.
 - **The access tokens** that let the extension talk to Gmail, and to Calendar
   and Tasks, are kept in memory for the browser session only, and are gone
@@ -93,8 +93,8 @@ Google.
   your account, and changes the board's labels on that email when you move it;
   the app reads and writes your Gmail on your behalf as the extension does.
   In your phone's browser,
-  the phone app keeps its theme, whether cards are compact, which folders you have folded and which calendars you
-  show, and, so that it opens at once, a copy of your Scratchpad, of the
+  the phone app keeps its theme, whether cards are compact, which folders you have folded, which calendars you
+  show, which note was open when you left it, and, so that it opens at once, a copy of your Scratchpad, of the
   list of your notes (titles and first lines), of the board as it last
   showed (each card's subject, sender, date, first line and labels, your
   labels' names and colours, and your own titles, notes and colours on
