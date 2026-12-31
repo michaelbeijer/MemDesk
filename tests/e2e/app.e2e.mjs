@@ -88,7 +88,7 @@ function breakHistory() {
   window.google.script.history = { push: no, replace: no, setChangeHandler: no };
 }
 
-async function openApp({ search = '', colorScheme = 'light', brokenHistory = false, file = PAGE, phone: given = null, userAgent } = {}) {
+async function openApp({ search = '', colorScheme = 'light', brokenHistory = false, file = PAGE, phone: given = null, userAgent, clock = null } = {}) {
   // Another phone on the same mailbox, or a mailbox of its own.
   const phone = given ? new Phone({ fake: given.fake }) : new Phone({ search });
   const ctx = await browser.newContext({
@@ -98,6 +98,8 @@ async function openApp({ search = '', colorScheme = 'light', brokenHistory = fal
   watchErrors(page, errors);
   await page.exposeFunction('__gas', (fn, args) => phone.server(fn, ...args));
   await page.addInitScript(installGoogle);
+  // A fixed "now" (an ISO time), for what depends on today's date.
+  if (clock) await page.clock.setFixedTime(new Date(clock));
   if (brokenHistory) await page.addInitScript(breakHistory);
   await page.goto(pathToFileURL(file).href);
   return { phone, page };
@@ -1016,6 +1018,20 @@ await r.step('the calendar tab: the week as two columns of days, the month as th
   const reads = phone.log.filter(l => l.service);
   assert.ok(reads.length >= 6 && reads.every(l => l.method === 'GET'));
   await page.screenshot({ path: join(SCREENS, 'app-calendar.png'), animations: 'disabled' });
+});
+
+// The week across New Year is the widest title a phone shows, and only
+// comes round once a year: pinned here, so that it is checked every day.
+await r.step('the week across New Year: its title fits a phone, whichever year today is in', async () => {
+  for (const [now, title] of [['2026-12-30T10:00:00', 'W53 28 Dec – 3 Jan'], ['2027-01-02T10:00:00', 'W53 28 Dec – 3 Jan']]) {
+    const t = await openApp({ clock: now });
+    await ready(t.page);
+    await q(t.page, '[data-key="view:calendar"]').tap();
+    await q(t.page, '.cal-week .day.today').waitFor();
+    assert.equal(await calTitle(t.page), title, now);
+    assert.equal(await q(t.page, '.cal-title').evaluate(e => e.scrollWidth <= e.clientWidth + 1), true, `all of it, on a phone (${now})`);
+    await t.page.context().close();
+  }
 });
 
 await r.step('a chip hides a calendar, the phone remembers it; a swipe goes to the next week, Today back', async () => {
