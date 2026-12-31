@@ -57,8 +57,9 @@
 
   .notes { flex-direction: column; gap: 0; padding: 0; }
   .notes[data-view="note"] .notes-folders, .notes[data-view="note"] .notes-list { display: none; }
-  /* Home is every note; a folder or a search, the list too. The
-     scratchpad floats over either (its pad), from the bar at the foot. */
+  /* Home is the search box, then the favourites and folders, open; a
+     folder (All notes too) or a search is the list. The scratchpad
+     floats over either (its pad), from the bar at the foot. */
   .notes[data-view="list"] .note-editor, .notes[data-view="home"] .note-editor { display: none; }
 
   /* Folders: the tree, folded away behind a button that says where you
@@ -85,6 +86,13 @@
   .folder-row .folder-count, .folder-row:hover .folder-count, .folder-row:focus-within .folder-count { visibility: visible; margin-right: 34px; }
 
   .notes-list { flex: 1; border-radius: 0; background: none; }
+  /* Home (after the rules above, which it overrides). */
+  .notes[data-view="home"] .notes-list { flex: none; order: -1; }
+  .notes[data-view="home"] .notes-scope, .notes[data-view="home"] .notes-items, .notes[data-view="home"] .notes-foot { display: none; }
+  .notes[data-view="home"] .notes-folders { flex: 1; min-height: 0; }
+  .notes[data-view="home"] .folders-toggle { display: none; }
+  .notes[data-view="home"] .folders-head { display: flex; border-radius: 14px 14px 0 0; }
+  .notes[data-view="home"] .folder-items { display: flex; flex: 1; min-height: 0; max-height: none; }
   .notes-tools { padding: 4px 12px 8px; }
   .notes-items { padding: 0 4px 12px; }
   .note-item { padding: 12px; }

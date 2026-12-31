@@ -112,8 +112,8 @@ const settled = page => until(async () => (await page.evaluate(() => window.__ca
 // The notes listed, the Scratchpad's entry aside.
 const titles = page => q(page, '.note-item:not(.scratch-item) .ni-title').allInnerTexts();
 const view = page => page.evaluate(() => document.querySelector('#gkb-app-host').shadowRoot.querySelector('.notes').dataset.view);
-// The notes listed: the app has started.
-const ready = page => q(page, '.note-item:not(.scratch-item)').first().waitFor();
+// The notes listed (home shows the folders, the list waits behind them): the app has started.
+const ready = page => q(page, '.note-item:not(.scratch-item)').first().waitFor({ state: 'attached' });
 // The Scratchpad opened, from its bar, and ready to type into.
 async function scratchReady(page) {
   await q(page, '.pad-layer').waitFor({ state: 'attached' });
@@ -127,23 +127,32 @@ const live = (phone, noteId) => plain(phone.fake.box.notesWithId(noteId)).filter
 const { phone, page } = await openApp();
 
 // Opens the folder tree and picks a folder in it.
+// Home shows the folders open; elsewhere they fold away behind the toggle.
+async function openFolders(p) {
+  if (await q(p, '[data-key="folders-toggle"]').isVisible()) await q(p, '[data-key="folders-toggle"]').tap();
+}
 async function pickFolder(p, title) {
-  await q(p, '[data-key="folders-toggle"]').tap();
+  await openFolders(p);
   await q(p, '.folder-btn').filter({ has: p.locator('.folder-title').filter({ hasText: new RegExp(`^${title}$`) }) }).first().tap();
 }
 const toggleText = async p => (await q(p, '[data-key="folders-toggle"]').innerText()).replace(/\s+/g, ' ').trim();
+// Home's "All notes" row, with its count.
+const allNotesText = async p => (await q(p, '.folder-btn').filter({ has: p.locator('.folder-title').filter({ hasText: /^All notes$/ }) }).first().innerText()).replace(/\s+/g, ' ').trim();
 
-await r.step('it opens on every note, under the search box; the Scratchpad waits at the foot, and opens over them ready to type into', async () => {
+await r.step('it opens on the folders, open, under the search box; the Scratchpad waits at the foot, and opens over them ready to type into', async () => {
   await ready(page);
   assert.equal(await view(page), 'home');
   assert.equal(await visible(page, '[data-key="notes-search"]'), true);
   assert.equal(await visible(page, '[data-key="note-new"]'), true);
-  assert.equal(await visible(page, '.notes-items'), true, 'every note');
-  assert.equal((await titles(page)).length, 5);
-  assert.equal(await visible(page, '.folder-items'), false, 'the tree is folded away');
+  assert.equal(await visible(page, '.notes-items'), false, 'not the long list of every note');
+  assert.equal(await visible(page, '.folder-items'), true, 'the tree, open');
+  assert.equal(await visible(page, '[data-key="folders-toggle"]'), false, 'nothing to unfold');
+  const search = await q(page, '[data-key="notes-search"]').boundingBox();
+  const tree = await q(page, '.folder-items').boundingBox();
+  assert.ok(search.y < tree.y, 'the search box above the folders');
   assert.equal(await visible(page, '[data-key="pad-tab"]'), true, 'the Scratchpad’s bar');
   assert.equal(await visible(page, '.pad'), false);
-  await until(async () => (await toggleText(page)) === 'All notes 5', 'says where you are');
+  await until(async () => (await allNotesText(page)) === 'All notes 5', 'says where you are');
   await page.screenshot({ path: join(SCREENS, 'app-home.png'), animations: 'disabled' });
 
   await scratchReady(page);
@@ -161,7 +170,7 @@ await r.step('it opens on every note, under the search box; the Scratchpad waits
   assert.equal(saved[0].text, 'Ring the garage about the tyres');
   assert.equal(saved[0].subject, 'Scratchpad');
   assert.deepEqual(saved[0].labels, ['_Notes'], 'in no folder, and not in the Inbox');
-  await until(async () => (await toggleText(page)) === 'All notes 6', 'counted');
+  await until(async () => (await allNotesText(page)) === 'All notes 6', 'counted');
   await page.screenshot({ path: join(SCREENS, 'app-scratchpad.png'), animations: 'disabled' });
   // The back gesture puts it away.
   await page.evaluate(() => window.__historyHandler({ state: {} }));
@@ -227,7 +236,7 @@ await r.step('a folder with subfolders folds them away with its arrow, and the p
   // Opened again later: still folded.
   await page.reload();
   await ready(page);
-  await q(page, '[data-key="folders-toggle"]').tap();
+  await openFolders(page);
   assert.deepEqual(await q(page, '.folder-row .folder-title').allInnerTexts(), ['All notes', 'Empty', 'Personal', 'Work'], 'remembered');
   assert.equal(await twisty(page).getAttribute('aria-expanded'), 'false');
   await twisty(page).tap();
@@ -284,7 +293,7 @@ await r.step('no Contents on a phone: no room beside the text for the headings',
 await r.step('a long note opened from the list stops at the foot of the screen, and a finger scrolls it', async () => {
   const d = await openApp();
   await ready(d.page);
-  await q(d.page, '[data-key="folders-toggle"]').tap();
+  await openFolders(d.page);
   await q(d.page, '[data-key="folder:all"]').tap();
   await q(d.page, '.note-item').filter({ hasText: 'Launch checklist' }).tap();
   const body = q(d.page, '.notes[data-view="note"] .ne-body');
@@ -720,6 +729,7 @@ await r.step('Gmail’s per-minute limit: a read waits and asks again by itself,
   const w = await visit(ctx, { fake, busy: { appSave: 9 } });
   await ready(w.page);
   await settled(w.page);
+  await pickFolder(w.page, 'All notes');
   await q(w.page, '.note-item:not(.scratch-item)').first().tap();
   await q(w.page, '.ne-body').first().tap();
   await w.page.keyboard.type(' more');
@@ -792,7 +802,7 @@ await r.step('favourites on a phone: a note starred on one phone is at the top o
 
   const b = await openApp({ phone });
   await ready(b.page);
-  await q(b.page, '[data-key="folders-toggle"]').tap();
+  await openFolders(b.page);
   await until(async () => JSON.stringify(await q(b.page, '.fav-row .folder-title').allInnerTexts()) === '["Launch checklist"]', 'on the other phone');
   await b.page.screenshot({ path: join(SCREENS, 'app-favourites.png'), animations: 'disabled' });
   await q(b.page, '.fav-row .folder-btn').tap();
@@ -1270,6 +1280,29 @@ await r.step('dark mode', async () => {
   await q(dark.page, '.ne-body .blk').first().waitFor();
   await dark.page.screenshot({ path: join(SCREENS, 'app-note-dark.png'), animations: 'disabled' });
   await dark.page.context().close();
+});
+
+await r.step('where you left off: a note still open when the app is left opens again; Back forgets it, and the app opens on the folders', async () => {
+  const { page: p } = await openApp({ phone });
+  await ready(p);
+  await pickFolder(p, 'All notes');
+  await q(p, '.note-item').filter({ hasText: 'Launch checklist' }).tap();
+  await until(async () => (await q(p, '.ne-title').inputValue()) === 'Launch checklist', 'open');
+  await settled(p);
+  await p.reload();
+  await until(async () => (await view(p)) === 'note' && (await q(p, '.ne-title').inputValue()) === 'Launch checklist', 'open again');
+  await q(p, '.ne-body .blk').first().waitFor();
+  // Back from it goes to the folders, not into a folder it was never opened from.
+  await q(p, '[data-key="note-back"]').tap();
+  await until(async () => (await view(p)) === 'home', 'home');
+  assert.equal(await visible(p, '.folder-items'), true);
+  await settled(p);
+  await p.reload();
+  await ready(p);
+  await settled(p);
+  assert.equal(await view(p), 'home', 'closed, so not opened again');
+  assert.equal(await visible(p, '.notes-items'), false);
+  await p.context().close();
 });
 
 await r.step('a theme from the logo’s menu: the whole app in it, kept on the phone, and the loading screen already its colour', async () => {
