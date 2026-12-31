@@ -20,7 +20,38 @@
 
   // google.script.run as a promise. A refusal from the script arrives as
   // "not_allowed: …", which the view knows to explain.
-  function call(fn, ...args) {
+  //
+  // Gmail allows each person only so many requests a minute, and refuses
+  // the rest (403 or 429) until the minute is out. A call that only reads
+  // is then asked again after a pause, a few times, so a burst ends in a
+  // slower answer rather than an error. A call that changes something is
+  // never repeated: Gmail may have taken part of it. Either way, if Gmail
+  // still refuses, the message says so in plain words.
+  const READS = new Set(['appStart', 'appList', 'appBody', 'appBodies', 'appPicture', 'appBoardColumns',
+    'appBoardGmailMany', 'appLayout', 'appGoogleMany', 'appPrefsGet']);
+  const BUSY_WAITS = [5000, 15000, 40000];
+  const isBusy = err => /answered (403|429)\b[\s\S]*(quota|rate.?limit|too many)/i.test(err.message);
+  const BUSY_TEXT = `Gmail asked ${ns.APP_NAME} to slow down for a minute. Try again shortly.`;
+
+  async function call(fn, ...args) {
+    const waits = READS.has(fn) ? BUSY_WAITS : [];
+    for (let i = 0; ; i++) {
+      try {
+        return await callOnce(fn, args);
+      } catch (err) {
+        if (!isBusy(err)) throw err;
+        if (i >= waits.length) {
+          console.warn(`${fn}: ${err.message}`);
+          const e = new Error(BUSY_TEXT);
+          e.code = 'busy';
+          throw e;
+        }
+        await new Promise(res => setTimeout(res, waits[i]));
+      }
+    }
+  }
+
+  function callOnce(fn, args) {
     return new Promise((resolve, reject) => {
       google.script.run
         .withSuccessHandler(resolve)
@@ -70,6 +101,9 @@
     writeJson(COPY, null);
     writeJson(DRAFT, null);
     writeJson(BOARD, null);
+    writeJson(TEXTS, null);
+    S.docs.clear();
+    textsShape = '';
   };
 
   // The listing's fields of a note, and nothing else.
@@ -91,6 +125,39 @@
     folders: kept.folders || [],
     docs: new Map(), // message id → content, from a search or a save
   };
+
+  // The notes' content, kept between visits too. A search looks inside
+  // every note's text (notes.js searchInside), and reading them all from
+  // Gmail again on each visit ran into its per-minute limit. A saved note
+  // is a new message, so content kept under a message id never goes out of
+  // date. Only notes in the last full list are kept, newest first and up
+  // to a budget, so a note put in Trash leaves at the next list, and the
+  // copy never crowds out the rest of the phone's copy. If the browser
+  // will not keep it, searching reads from Gmail as before.
+  const TEXTS = 'memdesk.texts';
+  const TEXTS_BUDGET = 2000000; // characters of JSON
+  const textsRead = readJson(TEXTS);
+  if (textsRead && kept.account && textsRead.account === kept.account) {
+    for (const id of Object.keys(textsRead.docs || {})) S.docs.set(id, textsRead.docs[id]);
+  }
+  let textsShape = textsRead ? Object.keys(textsRead.docs || {}).join() : '';
+  function keepTexts() {
+    if (!who.account || !kept.notes) return;
+    const docs = {};
+    let size = 0;
+    for (const n of kept.notes) {
+      const doc = S.docs.get(n.messageId);
+      if (!doc) continue;
+      const len = JSON.stringify(doc).length;
+      if (size + len > TEXTS_BUDGET) break;
+      docs[n.messageId] = doc;
+      size += len;
+    }
+    const shape = Object.keys(docs).join();
+    if (shape === textsShape) return;
+    textsShape = shape;
+    writeJson(TEXTS, { account: who.account, docs });
+  }
   if (kept.scratch && kept.scratch.note) S.docs.set(kept.scratch.note.messageId, kept.scratch.doc);
 
   ns.notesStore = {
@@ -124,6 +191,7 @@
         Object.assign(kept, { label: S.label, folders: S.folders, notes: r.notes.map(plainNote), truncated: !!r.truncated });
         keepCopy();
       }
+      keepTexts();
       return { notes: r.notes, truncated: r.truncated, folders: S.folders };
     },
 
@@ -145,6 +213,7 @@
         const got = await call('appBodies', ids.slice(i, i + 20));
         Object.keys(got || {}).forEach(id => S.docs.set(id, got[id]));
       }
+      if (ids.length) keepTexts();
       const out = new Map();
       notes.forEach(n => { if (S.docs.has(n.messageId)) out.set(n.messageId, S.docs.get(n.messageId)); });
       return out;
