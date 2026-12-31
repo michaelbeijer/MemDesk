@@ -88,7 +88,7 @@ function breakHistory() {
   window.google.script.history = { push: no, replace: no, setChangeHandler: no };
 }
 
-async function openApp({ search = '', colorScheme = 'light', brokenHistory = false, file = PAGE, phone: given = null, userAgent } = {}) {
+async function openApp({ search = '', colorScheme = 'light', brokenHistory = false, file = PAGE, phone: given = null, userAgent, clock = null } = {}) {
   // Another phone on the same mailbox, or a mailbox of its own.
   const phone = given ? new Phone({ fake: given.fake }) : new Phone({ search });
   const ctx = await browser.newContext({
@@ -98,6 +98,8 @@ async function openApp({ search = '', colorScheme = 'light', brokenHistory = fal
   watchErrors(page, errors);
   await page.exposeFunction('__gas', (fn, args) => phone.server(fn, ...args));
   await page.addInitScript(installGoogle);
+  // A fixed "now" (an ISO time), for what depends on today's date.
+  if (clock) await page.clock.setFixedTime(new Date(clock));
   if (brokenHistory) await page.addInitScript(breakHistory);
   await page.goto(pathToFileURL(file).href);
   return { phone, page };
@@ -536,7 +538,9 @@ await r.step('pictures on the phone: read through the script; one picked from th
 // mailbox. `hold`: the script answers nothing until let go, as Apps Script
 // taking its time. `saves: false`: saves never get through, as a page the
 // phone closes before they could.
-async function visit(ctx, { hold = false, saves = true, fake = phone.fake, refuse = [] } = {}) {
+// `busy`: { function: n } - Gmail's per-minute limit refuses that call's
+// first n tries, as Gmail words it.
+async function visit(ctx, { hold = false, saves = true, fake = phone.fake, refuse = [], busy = {} } = {}) {
   const p = await ctx.newPage();
   watchErrors(p, errors);
   const at = new Phone({ fake });
@@ -549,6 +553,10 @@ async function visit(ctx, { hold = false, saves = true, fake = phone.fake, refus
     if (fn === 'appSave' && !saves) await new Promise(() => {});
     await gate;
     if (refuse.includes(fn)) throw new Error('Gmail could not be reached.');
+    if (busy[fn] > 0) {
+      busy[fn]--;
+      throw new Error("Gmail answered 403 to GET labels: Quota exceeded for quota metric 'Total Query Cost' and limit 'Units per minute per user'");
+    }
     return at.server(fn, ...args);
   });
   await p.addInitScript(installGoogle);
@@ -664,6 +672,60 @@ await r.step('a save that would overwrite a newer version from another phone mer
   await a.page.context().close();
   await b.page.context().close();
   await keep.close();
+});
+
+await r.step('a search inside the words reads each note from Gmail once, not on every visit; a trashed note’s text leaves the phone', async () => {
+  const ctx = await phoneContext();
+  const fake = new Phone().fake;
+  const fullReads = calls => calls.filter(fn => fn === 'appBodies').length;
+  const searchInside = async p => {
+    await ready(p);
+    await q(p, '[data-key="notes-search"]').fill('estrel');
+    await until(async () => (await titles(p)).length === 2, 'both found inside “Kestrel”');
+    await settled(p);
+  };
+  const first = await visit(ctx, { fake });
+  await searchInside(first.page);
+  assert.ok(fullReads(first.calls) > 0, 'the first search reads the notes');
+  const kept = await first.page.evaluate(() => Object.keys(JSON.parse(localStorage.getItem('memdesk.texts')).docs).length);
+  assert.ok(kept >= 4, `the notes’ text kept on the phone (${kept})`);
+  await first.page.close();
+
+  const again = await visit(ctx, { fake });
+  await searchInside(again.page);
+  assert.equal(fullReads(again.calls), 0, 'the next visit’s search reads nothing again');
+
+  // A note put in Trash elsewhere: gone from the phone at the next list.
+  const gone = fake.box.allMessages().find(m => (m.payload.headers || []).some(x => x.name === 'Subject' && x.value === 'Kestrel glossary decisions'));
+  assert.ok(gone, 'a Kestrel note to trash');
+  fake.box.allMessages().filter(m => m.threadId === gone.threadId).forEach(m => { m.labelIds = ['TRASH']; });
+  await q(again.page, '[data-key="notes-search"]').fill('');
+  await again.page.reload();
+  await ready(again.page);
+  await settled(again.page);
+  const ids = await again.page.evaluate(() => Object.keys(JSON.parse(localStorage.getItem('memdesk.texts')).docs));
+  assert.equal(ids.includes(gone.id), false, 'the trashed note’s text is no longer kept');
+  await ctx.close();
+});
+
+await r.step('Gmail’s per-minute limit: a read waits and asks again by itself, no error shown; a save is not repeated, and says why in plain words', async () => {
+  const ctx = await phoneContext();
+  const fake = new Phone().fake;
+  const v = await visit(ctx, { fake, busy: { appList: 1 } });
+  await ready(v.page);
+  assert.equal(v.calls.filter(fn => fn === 'appList').length >= 2, true, 'the list asked again');
+  assert.equal(await q(v.page, '.toast-error').count(), 0, 'no error shown');
+  await v.page.close();
+
+  const w = await visit(ctx, { fake, busy: { appSave: 9 } });
+  await ready(w.page);
+  await settled(w.page);
+  await q(w.page, '.note-item:not(.scratch-item)').first().tap();
+  await q(w.page, '.ne-body').first().tap();
+  await w.page.keyboard.type(' more');
+  await until(async () => /Couldn’t save: Gmail asked MemDesk to slow down/.test(await q(w.page, '.ne-status').first().innerText()), 'the save’s line says why', 15000);
+  assert.equal(w.calls.filter(fn => fn === 'appSave').length, 1, 'the save was sent once');
+  await ctx.close();
 });
 
 await r.step('a board changed on two phones at once - a card moved on one, a card added on the other - is one board with both changes', async () => {
@@ -1016,6 +1078,20 @@ await r.step('the calendar tab: the week as two columns of days, the month as th
   const reads = phone.log.filter(l => l.service);
   assert.ok(reads.length >= 6 && reads.every(l => l.method === 'GET'));
   await page.screenshot({ path: join(SCREENS, 'app-calendar.png'), animations: 'disabled' });
+});
+
+// The week across New Year is the widest title a phone shows, and only
+// comes round once a year: pinned here, so that it is checked every day.
+await r.step('the week across New Year: its title fits a phone, whichever year today is in', async () => {
+  for (const [now, title] of [['2026-12-30T10:00:00', 'W53 28 Dec – 3 Jan'], ['2027-01-02T10:00:00', 'W53 28 Dec – 3 Jan']]) {
+    const t = await openApp({ clock: now });
+    await ready(t.page);
+    await q(t.page, '[data-key="view:calendar"]').tap();
+    await q(t.page, '.cal-week .day.today').waitFor();
+    assert.equal(await calTitle(t.page), title, now);
+    assert.equal(await q(t.page, '.cal-title').evaluate(e => e.scrollWidth <= e.clientWidth + 1), true, `all of it, on a phone (${now})`);
+    await t.page.context().close();
+  }
 });
 
 await r.step('a chip hides a calendar, the phone remembers it; a swipe goes to the next week, Today back', async () => {
