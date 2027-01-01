@@ -854,6 +854,36 @@ try {
     await q2.context().close();
   });
 
+  await r.step('a background picture behind the board, kept on this computer; columns end after their last card', async () => {
+    const p = await openPage();
+    await openBoard(p);
+    const png = await p.evaluate(() => {
+      const c = document.createElement('canvas');
+      c.width = 1200; c.height = 800;
+      const g = c.getContext('2d');
+      const grad = g.createLinearGradient(0, 0, 1200, 800);
+      grad.addColorStop(0, '#264653'); grad.addColorStop(1, '#e9c46a');
+      g.fillStyle = grad; g.fillRect(0, 0, 1200, 800);
+      return c.toDataURL('image/png').split(',')[1];
+    });
+    await p.locator('[data-key="about"]').click();
+    const [chooser] = await Promise.all([p.waitForEvent('filechooser'), p.locator('.menu [data-key="about:background"]').click()]);
+    await chooser.setFiles({ name: 'hills.png', mimeType: 'image/png', buffer: Buffer.from(png, 'base64') });
+    const key = 'boardBackground';
+    await until(async () => /^data:image\/jpeg;base64,/.test((await p.evaluate(k => chrome.storage.local.get(k), key))[key] || ''), 'kept on this computer');
+    assert.match(await p.locator('.columns').evaluate(e => getComputedStyle(e).backgroundImage), /^url\("data:image\/jpeg/);
+    const colBox = await p.locator('.column').last().boundingBox();
+    const areaBox = await p.locator('.columns').boundingBox();
+    assert.ok(colBox.y + colBox.height < areaBox.y + areaBox.height - 40, 'a short column ends above the foot, the picture under it');
+    await p.mouse.move(0, 0);
+    await p.screenshot({ path: join(SCREENS, 'board-background.png'), animations: 'disabled' });
+    await p.locator('[data-key="about"]').click();
+    await p.locator('.menu [data-key="about:background-remove"]').click();
+    assert.equal(await p.locator('.columns').evaluate(e => getComputedStyle(e).backgroundImage), 'none');
+    assert.equal((await p.evaluate(k => chrome.storage.local.get(k), key))[key], undefined, 'gone from this computer');
+    await p.context().close();
+  });
+
   await r.step('the note open last opens again the next time, on this computer', async () => {
     const p = await openPage();
     await p.evaluate(() => chrome.storage.local.set({ 'pref:test@example.com:lastNote': 'n:launchchecklist0004' }));
@@ -3034,9 +3064,11 @@ try {
     await toggle.click();
     await p.locator('.phone-month').waitFor();
     const thursday = await p.evaluate(() => window.__fakeCalendar.day(3));
-    const [y, m] = thursday.split('-').map(Number);
+    // The month shown is today's, which is not always Thursday's (on 1
+    // January, a Friday, Thursday was still in December).
+    const [y, m] = await p.evaluate(() => [new Date().getFullYear(), new Date().getMonth() + 1]);
     const monthTitle = `${['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'][m - 1]} ${y}`;
-    if (thursday.slice(0, 7) === (await p.evaluate(() => window.__fakeCalendar.day(0))).slice(0, 7)) assert.equal(await calTitle(p), monthTitle);
+    assert.equal(await calTitle(p), monthTitle);
     assert.equal(await toggle.getAttribute('aria-label'), 'Show the week');
     assert.equal(await p.locator('[data-key="cal-order"]').isVisible(), false, 'the order of the days is the week’s');
     const cells = p.locator('.phone-month .mcell');
@@ -3912,7 +3944,7 @@ try {
     await p.context().close();
   });
 
-  await r.step('the logo: a menu with the version, the website, the privacy page, the theme, compact cards and the licence; the timings are the phone app’s', async () => {
+  await r.step('the logo: a menu with the version, the website, the privacy page, the theme, compact cards, a background picture and the licence; the timings are the phone app’s', async () => {
     const p = await openPage();
     await p.context().route('https://memdesk.app/**', route => route.fulfill({ status: 200, contentType: 'text/html', body: '<title>memdesk.app</title>' }));
     await openBoard(p);
@@ -3924,7 +3956,8 @@ try {
     assert.deepEqual((await menu.locator('.menu-label').allInnerTexts()).slice(0, 2), ['memdesk.app', 'Privacy']);
     assert.equal((await menu.locator('.menu-label').allInnerTexts())[2], 'Theme: Automatic (light or dark)', 'the theme (see the themes, above)');
     assert.equal((await menu.locator('.menu-label').allInnerTexts())[3], 'Compact cards', 'compact cards (see above)');
-    assert.match((await menu.locator('.menu-label').allInnerTexts())[4], /^Licence/, 'and the licence (see below)');
+    assert.equal((await menu.locator('.menu-label').allInnerTexts())[4], 'Background picture…', 'a background picture (see above)');
+    assert.match((await menu.locator('.menu-label').allInnerTexts())[5], /^Licence/, 'and the licence (see below)');
     assert.equal(await p.locator('[data-key="about:timings"]').count(), 0, 'no timings in Gmail');
     const [tab] = await Promise.all([p.context().waitForEvent('page'), p.locator('[data-key="about:Privacy"]').click()]);
     await tab.waitForLoadState();

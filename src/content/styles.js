@@ -664,6 +664,13 @@ button.card-wait:hover .card-wait-move, button.card-wait:focus-visible .card-wai
 :host([data-compact]) .snippet, :host([data-compact]) .card-note { display: none; }
 :host([data-compact]) .list { gap: 6px; }
 :host([data-compact]) .card-main { padding: 9px 12px 8px; }
+/* A background picture behind the columns, chosen in the logo's menu:
+   still while the columns scroll over it. */
+:host([data-background]) .columns { background: var(--board-bg) center / cover no-repeat; }
+/* Over a picture, a column ends after its last card, so the picture shows
+   under it; a long one still scrolls inside the screen. */
+:host([data-background]) .column { align-self: flex-start; max-height: 100%; }
+:host([data-background]) .list { flex: 0 1 auto; }
 :host([data-compact]) .card[data-colour] .card-main, :host([data-compact]) .card[data-tinted] .card-main { padding-left: 16px; }
 :host([data-compact]) .subject-row { margin-top: 2px; }
 /* Clear of the subject line's count, where a phone always shows it. */
