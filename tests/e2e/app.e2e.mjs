@@ -1355,6 +1355,60 @@ await r.step('compact cards from the logo’s menu: no preview on the board, and
   await t.page.context().close();
 });
 
+await r.step('a background picture from the logo’s menu: behind the board, made small, kept on the phone; removed again; trouble said in plain words', async () => {
+  const t = await openApp();
+  await ready(t.page);
+  await q(t.page, '[data-key="view:board"]').tap();
+  await q(t.page, '.card .subject').first().waitFor();
+  const choose = async file => {
+    await q(t.page, '[data-key="about"]').tap();
+    const [chooser] = await Promise.all([t.page.waitForEvent('filechooser'), q(t.page, '.menu [data-key="about:background"]').tap()]);
+    await chooser.setFiles(file);
+  };
+  const kept = () => t.page.evaluate(() => JSON.parse(localStorage.getItem('supermail.boardBackground') || 'null'));
+  const shown = () => q(t.page, '.columns').evaluate(e => getComputedStyle(e).backgroundImage);
+  // A picture far bigger than a screen: made small before it is kept.
+  const big = await t.page.evaluate(async () => {
+    const c = document.createElement('canvas');
+    c.width = 4000; c.height = 3000;
+    const g = c.getContext('2d');
+    const grad = g.createLinearGradient(0, 0, 4000, 3000);
+    grad.addColorStop(0, '#2d6a4f'); grad.addColorStop(1, '#a8dadc');
+    g.fillStyle = grad; g.fillRect(0, 0, 4000, 3000);
+    return c.toDataURL('image/png').split(',')[1];
+  });
+  await choose({ name: 'street.png', mimeType: 'image/png', buffer: Buffer.from(big, 'base64') });
+  await until(async () => /^data:image\/jpeg;base64,/.test((await kept()) || ''), 'kept on the phone');
+  const size = await t.page.evaluate(src => new Promise(res => { const i = new Image(); i.onload = () => res([i.width, i.height]); i.src = src; }), await kept());
+  assert.deepEqual(size, [1920, 1440], 'no side longer than 1920');
+  assert.match(await shown(), /^url\("data:image\/jpeg/, 'behind the columns');
+  await t.page.screenshot({ path: join(SCREENS, 'app-board-background.png'), animations: 'disabled' });
+  await t.page.reload();
+  await q(t.page, '.overlay').waitFor();
+  await q(t.page, '[data-key="view:board"]').tap();
+  await q(t.page, '.card .subject').first().waitFor();
+  await until(async () => /^url\("data:image\/jpeg/.test(await shown()), 'still there after opening again');
+
+  // Not a picture: said so, and the one there stays.
+  await choose({ name: 'notes.txt', mimeType: 'text/plain', buffer: Buffer.from('not a picture') });
+  await q(t.page, '.toast-error').filter({ hasText: 'could not be read as a picture' }).waitFor();
+  assert.match(await shown(), /^url\("data:image\/jpeg/);
+
+  // No room left on the phone: said so, and nothing shown that would be gone next time.
+  await q(t.page, '[data-key="about"]').tap();
+  await q(t.page, '.menu [data-key="about:background-remove"]').tap();
+  assert.equal(await kept(), null, 'removed from the phone');
+  assert.equal(await shown(), 'none');
+  await t.page.evaluate(() => {
+    const set = Storage.prototype.setItem;
+    Storage.prototype.setItem = function (k, v) { if (String(k).includes('boardBackground')) throw new DOMException('full', 'QuotaExceededError'); return set.call(this, k, v); };
+  });
+  await choose({ name: 'street.png', mimeType: 'image/png', buffer: Buffer.from(big, 'base64') });
+  await q(t.page, '.toast-error').filter({ hasText: 'not enough room' }).waitFor();
+  assert.equal(await shown(), 'none');
+  await t.page.context().close();
+});
+
 await r.step('the licence: free in preview; on sale, the trial in the logo’s menu; once it is over, the licence screen, until a key', async () => {
   const d = await openApp();
   await ready(d.page);

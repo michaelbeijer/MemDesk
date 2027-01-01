@@ -90,13 +90,18 @@
   // phone may want it where a large screen does not.
   let compact = false;
   let compactPicked = false;
+  // A picture behind the board's columns, if one was chosen: per device
+  // too, kept in this browser only (never in Gmail), made small first.
+  let background = '';
+  let backgroundPicked = false;
 
   (async () => {
     try {
-      const saved = await store.storageArea('local').get([KEYS.theme, KEYS.compact]);
+      const saved = await store.storageArea('local').get([KEYS.theme, KEYS.compact, KEYS.background]);
       if (!themePicked && THEMES.some(t => t.id === saved[KEYS.theme])) theme = saved[KEYS.theme];
       if (!compactPicked) compact = saved[KEYS.compact] === true;
-    } catch { /* extension reloaded under this tab: automatic, full cards */ }
+      if (!backgroundPicked && isPictureData(saved[KEYS.background])) background = saved[KEYS.background];
+    } catch { /* extension reloaded under this tab: automatic, full cards, no picture */ }
     applyTheme();
   })();
 
@@ -106,6 +111,80 @@
     else root.host.dataset.theme = theme;
     if (compact) root.host.dataset.compact = '';
     else delete root.host.dataset.compact;
+    if (background) {
+      root.host.style.setProperty('--board-bg', `url("${background}")`);
+      root.host.dataset.background = '';
+    } else {
+      root.host.style.removeProperty('--board-bg');
+      delete root.host.dataset.background;
+    }
+  }
+
+  // ── Background picture ───────────────────────────────────────────────
+  //
+  // No side longer than BACKGROUND_SIDE, as a JPEG: a few hundred KB,
+  // small enough for the phone's storage beside its copy of the notes.
+
+  const BACKGROUND_SIDE = 1920;
+  const isPictureData = v => typeof v === 'string' && v.startsWith('data:image/jpeg;base64,');
+
+  async function backgroundData(file) {
+    const bitmap = await createImageBitmap(file);
+    try {
+      const scale = Math.min(1, BACKGROUND_SIDE / Math.max(bitmap.width, bitmap.height));
+      const canvas = document.createElement('canvas');
+      canvas.width = Math.max(1, Math.round(bitmap.width * scale));
+      canvas.height = Math.max(1, Math.round(bitmap.height * scale));
+      canvas.getContext('2d').drawImage(bitmap, 0, 0, canvas.width, canvas.height);
+      return canvas.toDataURL('image/jpeg', 0.82);
+    } finally {
+      if (bitmap.close) bitmap.close();
+    }
+  }
+
+  function pickBackground() {
+    if (!els.backgroundPick) {
+      els.backgroundPick = h('input', {
+        type: 'file', accept: 'image/*', hidden: true, tabindex: '-1', dataset: { key: 'background-file' },
+        onchange: () => {
+          const file = els.backgroundPick.files[0];
+          els.backgroundPick.value = '';
+          if (file) setBackground(file);
+        },
+      });
+      root.appendChild(els.backgroundPick);
+    }
+    els.backgroundPick.click();
+  }
+
+  // Shown only once it is kept: a picture this browser cannot keep would
+  // be gone the next time, with no word why.
+  async function setBackground(file) {
+    let data;
+    try {
+      data = await backgroundData(file);
+    } catch (err) {
+      toast(root, 'That file could not be read as a picture.', { kind: 'error' });
+      return;
+    }
+    try {
+      await saveLocal({ [KEYS.background]: data });
+      const back = await store.storageArea('local').get(KEYS.background);
+      if (back[KEYS.background] !== data) throw new Error('not kept');
+    } catch (err) {
+      toast(root, 'Couldn’t keep that picture on this device: there is not enough room for it.', { kind: 'error' });
+      return;
+    }
+    backgroundPicked = true;
+    background = data;
+    applyTheme();
+  }
+
+  function removeBackground() {
+    backgroundPicked = true;
+    background = '';
+    applyTheme();
+    store.storageArea('local').remove(KEYS.background).catch(() => {});
   }
 
   function toggleCompact() {
@@ -383,6 +462,11 @@
         onSelect: () => openThemes(anchor),
       },
       { label: 'Compact cards', key: 'about:compact', checked: compact, onSelect: toggleCompact },
+      {
+        label: background ? 'Change background picture…' : 'Background picture…', icon: 'picture', key: 'about:background',
+        onSelect: pickBackground,
+      },
+      ...(background ? [{ label: 'Remove background picture', key: 'about:background-remove', onSelect: removeBackground }] : []),
       { label: licenceMenuLabel(), icon: 'key', key: 'about:licence', onSelect: () => openLicence() },
     ];
     // For finding out what is slow, not for every day: out of the way.

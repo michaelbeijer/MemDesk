@@ -21,7 +21,7 @@
   const APP_NAME = 'MemDesk';
   // Shown in the logo's menu. The same as manifest.json's (a test says so),
   // for the phone app too, which has no manifest to read it from.
-  const APP_VERSION = '0.48.0';
+  const APP_VERSION = '0.49.0';
 
   // ── Storage keys ─────────────────────────────────────────────────────
   //
@@ -43,6 +43,7 @@
     view: 'view',                                // storage.local: 'board' | 'notes'
     theme: 'theme',                              // storage.local: the theme picked on this device (board.js)
     compact: 'compactCards',                     // storage.local: true for compact cards on this device (board.js)
+    background: 'boardBackground',               // storage.local: the board's background picture on this device, a JPEG data: URL (board.js)
     pref: (email, name) => `pref:${String(email).toLowerCase()}:${name}`, // storage.local: the notes' small preferences
     token: email => `token:${String(email).toLowerCase()}`,     // storage.session
     calendarToken: email => `ctoken:${String(email).toLowerCase()}`, // storage.session: the calendar's own sign-in

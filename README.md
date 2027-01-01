@@ -11,7 +11,7 @@
 </p>
 
 <p align="center">
-  <img alt="Version 0.48.0" src="https://img.shields.io/badge/version-0.48.0-6D28D9">
+  <img alt="Version 0.49.0" src="https://img.shields.io/badge/version-0.49.0-6D28D9">
   <img alt="Chrome, Manifest V3" src="https://img.shields.io/badge/Chrome-Manifest%20V3-7C3AED">
   <img alt="Android: Gmail panel and home-screen app" src="https://img.shields.io/badge/Android-panel%20%2B%20app-8B5CF6">
   <img alt="No server" src="https://img.shields.io/badge/server-none-9F67FA">
@@ -144,7 +144,7 @@ The **Calendar** tab reads and changes Google Calendar and Google Tasks with
 a sign-in of its own, asked for the first time you open it, so the board and
 the notes never depend on it.
 
-Version 0.48.0 (called Supermail until 0.17.1). Plain JavaScript, Manifest V3, no build step and no runtime
+Version 0.49.0 (called Supermail until 0.17.1). Plain JavaScript, Manifest V3, no build step and no runtime
 dependencies for the extension; the phone panel is one generated Apps Script
 file.
 
@@ -185,7 +185,7 @@ extension. It only matters if you ever pack a `.crx`.
   bottom left), the toolbar icon, or **Alt+Shift+K**. Change the shortcut at
   `chrome://extensions/shortcuts`. Press **Esc** to close it.
 - **The MemDesk logo** at the top left opens a small menu: the version you
-  have, the website and the privacy page, **Theme** and **Compact cards**. In the phone app it also has
+  have, the website and the privacy page, **Theme**, **Compact cards** and **Background picture**. In the phone app it also has
   **Advanced: startup timings**, how long the app took to open, for finding
   out what is slow.
 - **Themes.** **Theme** in the logo's menu picks how MemDesk looks:
@@ -201,6 +201,13 @@ extension. It only matters if you ever pack a `.crx`.
   subject and its labels, without the email preview (or your own note on
   the card). **Waiting on them** stays. Tick it again for full cards. Like
   the theme, each computer and phone keeps its own choice.
+- **Background picture.** **Background picture…** in the logo's menu puts
+  a photo of your choice behind the board, as in Trello: pick one from
+  your computer (or, on a phone, your photos). Columns then end after their
+  last card, so the picture shows under them. It is made smaller first (no
+  side longer than 1920 pixels) and kept on that computer or phone only,
+  never in Gmail, so each can have its own. **Remove background picture**
+  takes it away again.
 - The first time you open it, the board creates any column labels that are
   missing, plus their parent (`_Board`) so Gmail nests them in the sidebar.
 - Columns remember their label's id as well as its name, so renaming a label in
